@@ -26,8 +26,14 @@ export const providerService = {
     return response.data;
   },
 
-  getAll: async (params?: { lat?: number; lon?: number; maxDistance?: number }): Promise<ProviderListResponse> => {
-    const response = await apiClient.get('/providers/', { params });
+  getAll: async (params?: { lat?: number; lon?: number; maxDistance?: number; page?: number; limit?: number }): Promise<ProviderListResponse> => {
+    const response = await apiClient.get('/providers/', {
+      params: {
+        page: params?.page || 1,
+        limit: params?.limit || 10,
+        ...params,
+      },
+    });
     return response.data;
   },
 
@@ -46,8 +52,14 @@ export const providerService = {
     return response.data;
   },
 
-  getOrders: async (): Promise<ProviderOrdersResponse> => {
-    const response = await apiClient.get('/providers/orders');
+  getOrders: async (params?: { page?: number; limit?: number }): Promise<ProviderOrdersResponse> => {
+    const response = await apiClient.get('/providers/orders', {
+      params: {
+        page: params?.page || 1,
+        limit: params?.limit || 10,
+        ...params,
+      },
+    });
     return response.data;
   },
 
@@ -61,7 +73,7 @@ export const providerService = {
     return response.data;
   },
 
-  addService: async (id: string, payload: { name: string; price: string }): Promise<ProviderProfileResponse> => {
+  addService: async (id: string, payload: { category?: string; name: string; price: number | string }): Promise<ProviderProfileResponse> => {
     const response = await apiClient.post(`/providers/profile/${id}/services`, payload);
     return response.data;
   },

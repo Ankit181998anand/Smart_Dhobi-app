@@ -1,7 +1,7 @@
 import { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { RouteProp, NavigatorScreenParams, CompositeNavigationProp } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { OrderItem } from "../types";
+import { Order, OrderItem } from "../types";
 
 export type RootStackParamList = {
     Splash: undefined;
@@ -9,12 +9,13 @@ export type RootStackParamList = {
     CustomerRegister: undefined;
     DhobiRegistration: undefined;
     Login: undefined;
-    VerifyOTP: { email: string; fromRegister: boolean };
+    VerifyOTP: { mobile?: string; email?: string; fromRegister?: boolean };
     ForgotPassword: undefined;
     ResetPassword: { email: string; otp: string };
     MainTabs: NavigatorScreenParams<MainTabParamList> & { type: 'dhobi' | 'customer' };
-    OrderDetails: { orderId: string };
+    OrderDetails: { orderId: string; initialOrder?: Order };
     ProviderDetail: { providerId: string };
+    AllVendors: undefined;
     Checkout: { providerId: string; items: OrderItem[]; selectedAddress?: string };
     ManageServices: undefined;
     EditProfile: undefined;
@@ -23,6 +24,7 @@ export type RootStackParamList = {
     PrivacyPolicy: undefined;
     TermsOfService: undefined;
     ContactUs: undefined;
+    Notification: undefined;
 };
 
 export type MainTabParamList = {

@@ -28,20 +28,22 @@ const ForgotPasswordScreen = ({ navigation }: ForgotPasswordScreenProps) => {
     const [isLoading, setIsLoading] = useState(false);
 
     const handleSendOTP = async () => {
-        if (!email || !email.includes('@')) {
+        const cleanedEmail = email.trim().toLowerCase();
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!cleanedEmail || !emailRegex.test(cleanedEmail)) {
             Alert.alert('Error', 'Please enter a valid email address');
             return;
         }
 
         try {
             setIsLoading(true);
-            const response = await authService.forgotPassword(email);
+            const response = await authService.forgotPassword(cleanedEmail);
             setIsLoading(false);
 
-            Alert.alert('Success', response.message || 'OTP sent to email', [
+            Alert.alert('Success', response.message || 'OTP sent to your email address', [
                 {
                     text: 'OK',
-                    onPress: () => navigation.navigate('VerifyOTP', { email, fromRegister: false })
+                    onPress: () => navigation.navigate('VerifyOTP', { email: cleanedEmail, fromRegister: false })
                 }
             ]);
         } catch (error: any) {
@@ -56,7 +58,7 @@ const ForgotPasswordScreen = ({ navigation }: ForgotPasswordScreenProps) => {
             <View style={styles.rightSection}>
                 <Header
                     title="Forgot Password"
-                    subtitle="Enter your email to receive an OTP"
+                    subtitle="Enter your registered email address to receive an OTP"
                     textStyle={{ textAlign: 'center' }}
                 />
 
@@ -73,8 +75,9 @@ const ForgotPasswordScreen = ({ navigation }: ForgotPasswordScreenProps) => {
                                 label="Email Address"
                                 placeholder="your.email@example.com"
                                 value={email}
-                                onChangeText={setEmail}
+                                onChangeText={(text) => setEmail(text.replace(/\s+/g, ''))}
                                 keyboardType="email-address"
+                                autoCapitalize="none"
                                 iconSource={SVG_ICON.mail_Icon(COLORS.DarkGray)}
                             />
 

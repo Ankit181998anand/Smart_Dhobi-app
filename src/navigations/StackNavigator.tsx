@@ -10,6 +10,7 @@ import { RootStackParamList } from './types';
 import BottomTabNavigator from './BottomTabNavigator';
 import OrderDetailsScreen from '../screens/core/orders/orderDetailsScreen';
 import ProviderDetailScreen from '../screens/core/dashboard/providerDetailScreen';
+import AllVendorsScreen from '../screens/core/dashboard/allVendorsScreen';
 import CheckoutScreen from '../screens/core/orders/checkoutScreen';
 import ManageServicesScreen from '../screens/core/profile/manageServicesScreen';
 import EditProfileScreen from '../screens/core/profile/editProfileScreen';
@@ -18,6 +19,7 @@ import ChangePasswordScreen from '../screens/core/profile/ChangePasswordScreen';
 import PrivacyPolicyScreen from '../screens/core/profile/privacyPolicyScreen';
 import TermsOfServiceScreen from '../screens/core/profile/termsOfServiceScreen';
 import ContactUsScreen from '../screens/core/profile/contactUsScreen';
+import NotificationScreen from '../screens/core/notification/notificationScreen';
 
 import VerifyOTPScreen from '../screens/auth/verifyOtp/verifyOtpScreen';
 import ForgotPasswordScreen from '../screens/auth/forgotPassword/forgotPasswordScreen';
@@ -40,6 +42,7 @@ const StackNavigator = () => {
       <Stack.Screen name="MainTabs" component={BottomTabNavigator} />
       <Stack.Screen name="OrderDetails" component={OrderDetailsScreen} />
       <Stack.Screen name="ProviderDetail" component={ProviderDetailScreen} />
+      <Stack.Screen name="AllVendors" component={AllVendorsScreen} />
       <Stack.Screen name="Checkout" component={CheckoutScreen} />
       <Stack.Screen name="ManageServices" component={ManageServicesScreen} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} />
@@ -48,6 +51,7 @@ const StackNavigator = () => {
       <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
       <Stack.Screen name="TermsOfService" component={TermsOfServiceScreen} />
       <Stack.Screen name="ContactUs" component={ContactUsScreen} />
+      <Stack.Screen name="Notification" component={NotificationScreen} />
     </Stack.Navigator>
   );
 };

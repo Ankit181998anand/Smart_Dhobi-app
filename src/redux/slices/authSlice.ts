@@ -44,8 +44,12 @@ const authSlice = createSlice({
       state.isLoading = false;
       state.error = null;
     },
-    updateUser: (state, action: PayloadAction<User>) => {
-      state.user = action.payload;
+    updateUser: (state, action: PayloadAction<Partial<User> | User>) => {
+      if (state.user) {
+        state.user = { ...state.user, ...action.payload };
+      } else {
+        state.user = action.payload as User;
+      }
     },
   },
 });

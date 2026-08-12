@@ -20,6 +20,7 @@ import { SVG_ICON } from '../../../assets/Svg/svgIcon';
 import Header from '../../../components/Header';
 import LinearGradient from 'react-native-linear-gradient';
 import { Provider, Service, OrderItem } from '../../../types';
+import { calculatePriceWithCommission } from '../../../utils/priceHelper';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 type ProviderDetailRouteProp = RouteProp<RootStackParamList, 'ProviderDetail'>;
@@ -33,6 +34,19 @@ const ProviderDetailScreen = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [provider, setProvider] = useState<Provider | null>(null);
     const [cart, setCart] = useState<OrderItem[]>([]);
+    const [selectedCategory, setSelectedCategory] = useState<string>('All');
+
+    const availableCategories = React.useMemo(() => {
+        if (!provider?.services) return ['All'];
+        const cats = Array.from(new Set(provider.services.map((s: Service) => s.category || 'General')));
+        return ['All', ...cats];
+    }, [provider?.services]);
+
+    const filteredServices = React.useMemo(() => {
+        if (!provider?.services) return [];
+        if (selectedCategory === 'All') return provider.services;
+        return provider.services.filter((s: Service) => (s.category || 'General').toLowerCase() === selectedCategory.toLowerCase());
+    }, [provider?.services, selectedCategory]);
 
     const fetchProviderDetails = useCallback(async () => {
         try {
@@ -53,6 +67,8 @@ const ProviderDetailScreen = () => {
     }, [fetchProviderDetails]);
 
     const updateCart = (service: Service, delta: number) => {
+        const itemPrice = calculatePriceWithCommission(service.price, provider?.commissionRate || 0);
+
         setCart(prevCart => {
             const existingIndex = prevCart.findIndex(item => item.serviceId === service._id);
             if (existingIndex > -1) {
@@ -68,7 +84,7 @@ const ProviderDetailScreen = () => {
                 return [...prevCart, {
                     serviceId: service._id,
                     name: service.name,
-                    price: service.price,
+                    price: itemPrice,
                     quantity: 1
                 }];
             }
@@ -168,46 +184,96 @@ const ProviderDetailScreen = () => {
                     </View>
                 </View>
 
-                {/* Service List */}
+                {/* Service Category Filter & List */}
                 <View style={styles.serviceSection}>
                     <Text style={styles.sectionTitle}>Available Services</Text>
-                    {provider?.services && provider.services.length > 0 ? (
-                        provider.services.map((service) => (
-                            <View key={service._id} style={styles.serviceItem}>
-                                <View style={styles.serviceInfo}>
-                                    <Text style={styles.serviceName}>{service.name}</Text>
-                                    <Text style={styles.servicePrice}>₹{service.price} / item</Text>
-                                </View>
-                                <View style={styles.qtyContainer}>
-                                    {getItemQty(service._id) > 0 ? (
-                                        <View style={styles.qtyRow}>
+
+                    {/* Category Filter Chips */}
+                    {availableCategories.length > 1 && (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
+                            {availableCategories.map((cat) => {
+                                const isSelected = selectedCategory === cat;
+                                return (
+                                    <TouchableOpacity
+                                        key={cat}
+                                        style={[{
+                                            paddingHorizontal: 14,
+                                            paddingVertical: 7,
+                                            borderRadius: 20,
+                                            backgroundColor: isSelected ? COLORS.PURPLE_600 : COLORS.GRAY_100,
+                                            marginRight: 8,
+                                        }]}
+                                        onPress={() => setSelectedCategory(cat)}
+                                    >
+                                        <Text style={{
+                                            fontSize: 12,
+                                            fontFamily: FONT_FAMILY_SEMIBOLD,
+                                            color: isSelected ? COLORS.WHITE : COLORS.GRAY_700,
+                                        }}>
+                                            {cat}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </ScrollView>
+                    )}
+
+                    {filteredServices.length > 0 ? (
+                        filteredServices.map((service) => {
+                            const itemPrice = calculatePriceWithCommission(service.price, provider?.commissionRate || 0);
+
+                            return (
+                                <View key={service._id} style={styles.serviceItem}>
+                                    <View style={styles.serviceInfo}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                            <Text style={styles.serviceName}>{service.name}</Text>
+                                            {service.category ? (
+                                                <View style={{
+                                                    backgroundColor: '#F3E8FF',
+                                                    paddingHorizontal: 6,
+                                                    paddingVertical: 2,
+                                                    borderRadius: 8,
+                                                    marginLeft: 6,
+                                                }}>
+                                                    <Text style={{ fontSize: 9, fontFamily: FONT_FAMILY_SEMIBOLD, color: '#7E22CE' }}>
+                                                        {service.category}
+                                                    </Text>
+                                                </View>
+                                            ) : null}
+                                        </View>
+                                        <Text style={styles.servicePrice}>₹{itemPrice} / item</Text>
+                                    </View>
+                                    <View style={styles.qtyContainer}>
+                                        {getItemQty(service._id) > 0 ? (
+                                            <View style={styles.qtyRow}>
+                                                <TouchableOpacity
+                                                    style={styles.qtyBtn}
+                                                    onPress={() => updateCart(service, -1)}
+                                                >
+                                                    <Text style={styles.qtyBtnText}>-</Text>
+                                                </TouchableOpacity>
+                                                <Text style={styles.qtyValue}>{getItemQty(service._id)}</Text>
+                                                <TouchableOpacity
+                                                    style={styles.qtyBtn}
+                                                    onPress={() => updateCart(service, 1)}
+                                                >
+                                                    <Text style={styles.qtyBtnText}>+</Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                        ) : (
                                             <TouchableOpacity
-                                                style={styles.qtyBtn}
-                                                onPress={() => updateCart(service, -1)}
-                                            >
-                                                <Text style={styles.qtyBtnText}>-</Text>
-                                            </TouchableOpacity>
-                                            <Text style={styles.qtyValue}>{getItemQty(service._id)}</Text>
-                                            <TouchableOpacity
-                                                style={styles.qtyBtn}
+                                                style={styles.addBtn}
                                                 onPress={() => updateCart(service, 1)}
                                             >
-                                                <Text style={styles.qtyBtnText}>+</Text>
+                                                <Text style={styles.addBtnText}>ADD</Text>
                                             </TouchableOpacity>
-                                        </View>
-                                    ) : (
-                                        <TouchableOpacity
-                                            style={styles.addBtn}
-                                            onPress={() => updateCart(service, 1)}
-                                        >
-                                            <Text style={styles.addBtnText}>ADD</Text>
-                                        </TouchableOpacity>
-                                    )}
+                                        )}
+                                    </View>
                                 </View>
-                            </View>
-                        ))
+                            );
+                        })
                     ) : (
-                        <Text style={styles.emptyText}>No services listed by this partner yet.</Text>
+                        <Text style={styles.emptyText}>No services listed under this category.</Text>
                     )}
                 </View>
             </ScrollView>

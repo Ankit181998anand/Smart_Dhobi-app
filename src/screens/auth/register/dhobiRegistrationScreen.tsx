@@ -2,22 +2,23 @@ import React, { useEffect, useState } from "react";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../../navigations/types";
 import { useIsFocused } from "@react-navigation/native";
-import { Alert, Image, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StatusBar, Text, TouchableOpacity, View, ActivityIndicator } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StatusBar, Text, TouchableOpacity, View, ActivityIndicator } from "react-native";
 import styles from "./styles";
 import Header from "../../../components/Header";
 import { Formik, FormikErrors, FormikHelpers } from "formik";
 import { dhobiRegistrationSchema } from "../../../utils/validationSchema";
 import InputField from "../../../components/InputField";
 import GradientButton from "../../../components/GradientButton";
-import COLORS, { FONT_FAMILY_SEMIBOLD } from "../../../utils/constant";
+import COLORS, { FONT_FAMILY_SEMIBOLD, FONT_FAMILY_MEDIUM, FONT_FAMILY_EXTRABOLD, cleanMobileNumber } from "../../../utils/constant";
 import { SvgXml } from "react-native-svg";
 import { SVG_ICON } from "../../../assets/Svg/svgIcon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Yup from 'yup';
 import { getAddressFromCoordinates, requestAndFetchLocation, openSettings, LocationResult } from "../../../utils/locationHelper";
 import { providerService } from "../../../services/providerService";
+import { categoryService, Category, Subcategory } from "../../../services/categoryService";
 
-type Service = { name: string; price: string };
+type Service = { category?: string; name: string; price: string };
 
 type FormValues = {
     businessName: string;
@@ -87,6 +88,45 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
 
     const [step, setStep] = useState<number>(1);
     const [locLoading, setLocLoading] = useState(false);
+    const [categories, setCategories] = useState<Category[]>([]);
+    const [subcategoriesMap, setSubcategoriesMap] = useState<Record<string, Subcategory[]>>({});
+
+    // Step 3 Add Service Card State
+    const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
+    const [isCustomCat, setIsCustomCat] = useState<boolean>(false);
+    const [customCatName, setCustomCatName] = useState<string>('');
+
+    const [selectedSubcategory, setSelectedSubcategory] = useState<Subcategory | null>(null);
+    const [isCustomSubcat, setIsCustomSubcat] = useState<boolean>(false);
+    const [customSubcatName, setCustomSubcatName] = useState<string>('');
+
+    const [itemPrice, setItemPrice] = useState<string>('');
+    const [showCatDropdown, setShowCatDropdown] = useState<boolean>(false);
+    const [showSubcatDropdown, setShowSubcatDropdown] = useState<boolean>(false);
+
+    useEffect(() => {
+        const loadCategories = async () => {
+            try {
+                const res = await categoryService.getCategories();
+                if (res?.data && Array.isArray(res.data)) {
+                    setCategories(res.data);
+                    for (const cat of res.data) {
+                        try {
+                            const subRes = await categoryService.getSubcategories(cat._id);
+                            if (subRes?.data && Array.isArray(subRes.data)) {
+                                setSubcategoriesMap(prev => ({ ...prev, [cat.name.toLowerCase()]: subRes.data }));
+                            }
+                        } catch (err) {
+                            console.log("Fetch subcategories error:", err);
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error("Load categories error:", err);
+            }
+        };
+        loadCategories();
+    }, []);
 
     const initialValues: FormValues = {
         businessName: '',
@@ -98,7 +138,7 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
         serviceArea: '',
         latitude: null,
         longitude: null,
-        services: [{ name: '', price: '' }],
+        services: [],
         accountHolderName: '',
         accountNumber: '',
         confirmAccountNumber: '',
@@ -132,7 +172,7 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                         name: values.businessName,
                         owner: values.ownerName,
                         email: values.email,
-                        mobile: values.mobile,
+                        mobile: cleanMobileNumber(values.mobile),
                         password: values.password,
                         address: values.address,
                         serviceAreas: values.serviceArea,
@@ -140,7 +180,11 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                             type: "Point",
                             coordinates: [values.longitude || 86.2029, values.latitude || 22.8046]
                         },
-                        services: values.services.filter(s => s.name && s.price),
+                        services: values.services.filter(s => s.name && s.price).map(s => ({
+                            category: (s as any).category || 'General',
+                            name: s.name,
+                            price: Number(s.price) || 0,
+                        })),
                         pricing: pricing,
                         profilePicture: "https://example.com/default-profile.png",
                         joinDate: new Date().toISOString().split('T')[0],
@@ -337,7 +381,7 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                         validationSchema={dhobiRegistrationSchema(step)}
                         onSubmit={handleNext}
                     >
-                        {({ handleChange, values, handleSubmit, errors, touched, setFieldValue, setFieldTouched }) => (
+                        {({ handleChange, values, handleSubmit, errors, touched, setFieldValue }) => (
                             <View>
                                 <StepObserver
                                     step={step}
@@ -370,7 +414,10 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholder="Owner's full name"
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.ownerName}
-                                            onChangeText={handleChange('ownerName')}
+                                            onChangeText={(text) => {
+                                                const cleaned = text.replace(/[^a-zA-Z\s]/g, '');
+                                                setFieldValue('ownerName', cleaned);
+                                            }}
                                             keyboardType={'name-phone-pad'}
                                         />
                                         {touched.ownerName && errors.ownerName && (
@@ -393,7 +440,10 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.mobile}
                                             maxLength={10}
-                                            onChangeText={handleChange('mobile')}
+                                            onChangeText={(text) => {
+                                                const cleaned = text.replace(/[^0-9]/g, '');
+                                                setFieldValue('mobile', cleaned);
+                                            }}
                                             keyboardType={'number-pad'}
                                         />
                                         {touched.mobile && errors.mobile && (
@@ -483,82 +533,411 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                         <Text style={styles.stepTitle}>Services & Pricing</Text>
                                         <Text style={styles.stepSubtitle}>Set up your service offerings and rates</Text>
 
-                                        {values.services.map((service, index) => (
-                                            <View key={index} style={styles.serviceRow}>
-                                                <View style={styles.step3inputContainer}>
-                                                    <InputField
-                                                        label={index === 0 ? 'Services Offered' : ''}
-                                                        numberOfLines={1}
-                                                        placeholderTextColor={COLORS.DarkGray}
-                                                        placeholder="e.g. Wash & Fold"
-                                                        value={service.name}
-                                                        //  onChangeText={(text) => updateService(index, 'name', text)}
-                                                        onChangeText={(text) => {
-                                                            setFieldValue(`services[${index}].name`, text);
-                                                            setFieldTouched(`services[${index}].name`, true, false);
-                                                        }}
-                                                        keyboardType={'default'}
-                                                    />
-                                                    {index === 0 && touched.services && errors.services && (
-                                                        <Text style={styles.error}>
-                                                            {typeof errors.services === 'string'
-                                                                ? errors.services
-                                                                : Array.isArray(errors.services) && (errors.services[index] as FormikErrors<Service>)?.name}
-                                                        </Text>
-                                                    )}
-                                                </View>
+                                        <Text style={{ fontSize: 14, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.BLACK, marginBottom: 10 }}>
+                                            Services Offered <Text style={{ color: COLORS.RED }}>*</Text>
+                                        </Text>
 
-                                                <View style={styles.priceContainer}>
+                                        {/* Form Card */}
+                                        <View style={{
+                                            backgroundColor: '#FAFAFA',
+                                            borderRadius: 16,
+                                            padding: 16,
+                                            marginBottom: 20,
+                                            borderWidth: 1,
+                                            borderColor: '#E5E7EB',
+                                        }}>
+                                            {/* 1. Category Dropdown */}
+                                            <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_700, marginBottom: 6 }}>
+                                                Category
+                                            </Text>
+                                            <TouchableOpacity
+                                                style={{
+                                                    backgroundColor: COLORS.WHITE,
+                                                    borderRadius: 10,
+                                                    paddingHorizontal: 14,
+                                                    paddingVertical: 12,
+                                                    borderWidth: 1,
+                                                    borderColor: '#D1D5DB',
+                                                    flexDirection: 'row',
+                                                    justifyContent: 'space-between',
+                                                    alignItems: 'center',
+                                                    marginBottom: isCustomCat ? 8 : 14,
+                                                }}
+                                                onPress={() => {
+                                                    setShowCatDropdown(!showCatDropdown);
+                                                    setShowSubcatDropdown(false);
+                                                }}
+                                            >
+                                                <Text style={{
+                                                    fontSize: 14,
+                                                    fontFamily: FONT_FAMILY_MEDIUM,
+                                                    color: isCustomCat ? COLORS.PURPLE_600 : (selectedCategory ? COLORS.BLACK : COLORS.GRAY_400),
+                                                }}>
+                                                    {isCustomCat ? '+ Add new category' : (selectedCategory ? selectedCategory.name : 'Select a category')}
+                                                </Text>
+                                                <SvgXml
+                                                    xml={SVG_ICON.arrow_Right(COLORS.GRAY_500)}
+                                                    width={14}
+                                                    height={14}
+                                                    style={{ transform: [{ rotate: showCatDropdown ? '270deg' : '90deg' }] }}
+                                                />
+                                            </TouchableOpacity>
+
+                                            {/* Category Custom Input */}
+                                            {isCustomCat && (
+                                                <View style={{ marginBottom: 14 }}>
                                                     <InputField
                                                         label=""
-                                                        placeholderTextColor={COLORS.DarkGray}
-                                                        placeholder="Price (e.g. ₹10)"
-                                                        value={service.price}
-                                                        // onChangeText={(text) => updateService(index, 'price', text)}
-                                                        onChangeText={(text) => {
-                                                            const cleaned = text.replace(/[^0-9.]/g, '');
-                                                            setFieldValue(`services[${index}].price`, cleaned);
-                                                            setFieldTouched(`services[${index}].price`, true, false);
-                                                        }}
-                                                        keyboardType="numeric"
+                                                        placeholderTextColor={COLORS.GRAY_400}
+                                                        placeholder="e.g. Ironing, Dry Cleaning"
+                                                        value={customCatName}
+                                                        onChangeText={(text) => setCustomCatName(text)}
                                                     />
-                                                    {index === 0 && touched.services && errors.services && (
-                                                        <Text style={styles.error}>
-                                                            {typeof errors.services === 'string'
-                                                                ? errors.services
-                                                                : Array.isArray(errors.services) && (errors.services[index] as FormikErrors<Service>)?.price}
-                                                        </Text>
-                                                    )}
                                                 </View>
+                                            )}
 
-                                                {index > 0 && (
+                                            {/* Category Options Menu */}
+                                            {showCatDropdown && (
+                                                <View style={{
+                                                    backgroundColor: COLORS.WHITE,
+                                                    borderRadius: 10,
+                                                    borderWidth: 1,
+                                                    borderColor: '#E5E7EB',
+                                                    marginTop: -8,
+                                                    marginBottom: 14,
+                                                    elevation: 3,
+                                                    shadowColor: '#000',
+                                                    shadowOffset: { width: 0, height: 2 },
+                                                    shadowOpacity: 0.1,
+                                                    shadowRadius: 4,
+                                                    overflow: 'hidden',
+                                                }}>
+                                                    {categories.map((cat) => (
+                                                        <TouchableOpacity
+                                                            key={cat._id}
+                                                            style={{
+                                                                paddingHorizontal: 14,
+                                                                paddingVertical: 12,
+                                                                borderBottomWidth: 1,
+                                                                borderBottomColor: '#F3F4F6',
+                                                                backgroundColor: !isCustomCat && selectedCategory?._id === cat._id ? '#F3E8FF' : COLORS.WHITE,
+                                                            }}
+                                                            onPress={async () => {
+                                                                setSelectedCategory(cat);
+                                                                setIsCustomCat(false);
+                                                                setCustomCatName('');
+                                                                setSelectedSubcategory(null);
+                                                                setIsCustomSubcat(false);
+                                                                setCustomSubcatName('');
+                                                                setShowCatDropdown(false);
+
+                                                                try {
+                                                                    const subRes = await categoryService.getSubcategories(cat._id);
+                                                                    if (subRes?.data && Array.isArray(subRes.data)) {
+                                                                        setSubcategoriesMap(prev => ({ ...prev, [cat.name.toLowerCase()]: subRes.data }));
+                                                                    }
+                                                                } catch (err) {
+                                                                    console.error("Fetch subcategories error:", err);
+                                                                }
+                                                            }}
+                                                        >
+                                                            <Text style={{
+                                                                fontSize: 14,
+                                                                fontFamily: !isCustomCat && selectedCategory?._id === cat._id ? FONT_FAMILY_SEMIBOLD : FONT_FAMILY_MEDIUM,
+                                                                color: !isCustomCat && selectedCategory?._id === cat._id ? COLORS.PURPLE_600 : COLORS.BLACK,
+                                                            }}>
+                                                                {cat.name}
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                    ))}
+
+                                                    {/* + Add new category option */}
                                                     <TouchableOpacity
-                                                        // onPress={() => removeService(index)} 
-                                                        onPress={() => {
-                                                            const newServices = [...values.services];
-                                                            newServices.splice(index, 1);
-                                                            setFieldValue('services', newServices);
+                                                        style={{
+                                                            paddingHorizontal: 14,
+                                                            paddingVertical: 12,
+                                                            backgroundColor: isCustomCat ? '#F3E8FF' : '#FAF5FF',
                                                         }}
-                                                        style={styles.deleteBtn}
+                                                        onPress={() => {
+                                                            setIsCustomCat(true);
+                                                            setSelectedCategory({ _id: 'custom', name: '+ Add new category' });
+                                                            setSelectedSubcategory(null);
+                                                            setIsCustomSubcat(false);
+                                                            setCustomSubcatName('');
+                                                            setShowCatDropdown(false);
+                                                        }}
                                                     >
-                                                        <Image
-                                                            style={styles.deleteIcon}
-                                                            source={require('../../../assets/icons/delete_icon.png')}
-                                                        />
+                                                        <Text style={{
+                                                            fontSize: 14,
+                                                            fontFamily: FONT_FAMILY_SEMIBOLD,
+                                                            color: COLORS.PURPLE_600,
+                                                        }}>
+                                                            + Add new category
+                                                        </Text>
                                                     </TouchableOpacity>
-                                                )}
+                                                </View>
+                                            )}
+
+                                            {/* 2. Subcategory Dropdown */}
+                                            <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_700, marginBottom: 6 }}>
+                                                Subcategory
+                                            </Text>
+                                            <TouchableOpacity
+                                                style={{
+                                                    backgroundColor: COLORS.WHITE,
+                                                    borderRadius: 10,
+                                                    paddingHorizontal: 14,
+                                                    paddingVertical: 12,
+                                                    borderWidth: 1,
+                                                    borderColor: '#D1D5DB',
+                                                    flexDirection: 'row',
+                                                    justifyContent: 'space-between',
+                                                    alignItems: 'center',
+                                                    marginBottom: isCustomSubcat ? 8 : 14,
+                                                }}
+                                                onPress={() => {
+                                                    if (!selectedCategory && !isCustomCat) {
+                                                        Alert.alert("Select Category First", "Please select or add a category above first.");
+                                                        return;
+                                                    }
+                                                    setShowSubcatDropdown(!showSubcatDropdown);
+                                                    setShowCatDropdown(false);
+                                                }}
+                                            >
+                                                <Text style={{
+                                                    fontSize: 14,
+                                                    fontFamily: FONT_FAMILY_MEDIUM,
+                                                    color: isCustomSubcat ? COLORS.PURPLE_600 : (selectedSubcategory ? COLORS.BLACK : COLORS.GRAY_400),
+                                                }}>
+                                                    {!selectedCategory && !isCustomCat
+                                                        ? 'Choose a category first'
+                                                        : isCustomSubcat
+                                                            ? '+ Add new subcategory'
+                                                            : selectedSubcategory
+                                                                ? selectedSubcategory.name
+                                                                : 'Select a subcategory'}
+                                                </Text>
+                                                <SvgXml
+                                                    xml={SVG_ICON.arrow_Right(COLORS.GRAY_500)}
+                                                    width={14}
+                                                    height={14}
+                                                    style={{ transform: [{ rotate: showSubcatDropdown ? '270deg' : '90deg' }] }}
+                                                />
+                                            </TouchableOpacity>
+
+                                            {/* Subcategory Custom Input */}
+                                            {isCustomSubcat && (
+                                                <View style={{ marginBottom: 14 }}>
+                                                    <InputField
+                                                        label=""
+                                                        placeholderTextColor={COLORS.GRAY_400}
+                                                        placeholder="e.g. Shirt, Pant, Saree"
+                                                        value={customSubcatName}
+                                                        onChangeText={(text) => setCustomSubcatName(text)}
+                                                    />
+                                                </View>
+                                            )}
+
+                                            {/* Subcategory Options Menu */}
+                                            {showSubcatDropdown && (selectedCategory || isCustomCat) && (
+                                                <View style={{
+                                                    backgroundColor: COLORS.WHITE,
+                                                    borderRadius: 10,
+                                                    borderWidth: 1,
+                                                    borderColor: '#E5E7EB',
+                                                    marginTop: -8,
+                                                    marginBottom: 14,
+                                                    elevation: 3,
+                                                    shadowColor: '#000',
+                                                    shadowOffset: { width: 0, height: 2 },
+                                                    shadowOpacity: 0.1,
+                                                    shadowRadius: 4,
+                                                    overflow: 'hidden',
+                                                }}>
+                                                    {selectedCategory && !isCustomCat && (subcategoriesMap[selectedCategory.name.toLowerCase()] || []).map((subcat) => (
+                                                        <TouchableOpacity
+                                                            key={subcat._id}
+                                                            style={{
+                                                                paddingHorizontal: 14,
+                                                                paddingVertical: 12,
+                                                                borderBottomWidth: 1,
+                                                                borderBottomColor: '#F3F4F6',
+                                                                backgroundColor: !isCustomSubcat && selectedSubcategory?._id === subcat._id ? '#EFF6FF' : COLORS.WHITE,
+                                                            }}
+                                                            onPress={() => {
+                                                                setSelectedSubcategory(subcat);
+                                                                setIsCustomSubcat(false);
+                                                                setCustomSubcatName('');
+                                                                setShowSubcatDropdown(false);
+                                                            }}
+                                                        >
+                                                            <Text style={{
+                                                                fontSize: 14,
+                                                                fontFamily: !isCustomSubcat && selectedSubcategory?._id === subcat._id ? FONT_FAMILY_SEMIBOLD : FONT_FAMILY_MEDIUM,
+                                                                color: !isCustomSubcat && selectedSubcategory?._id === subcat._id ? '#1D4ED8' : COLORS.BLACK,
+                                                            }}>
+                                                                {subcat.name}
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                    ))}
+
+                                                    {/* + Add new subcategory option */}
+                                                    <TouchableOpacity
+                                                        style={{
+                                                            paddingHorizontal: 14,
+                                                            paddingVertical: 12,
+                                                            backgroundColor: isCustomSubcat ? '#EFF6FF' : '#F8FAFC',
+                                                        }}
+                                                        onPress={() => {
+                                                            setIsCustomSubcat(true);
+                                                            setSelectedSubcategory({ _id: 'custom', name: '+ Add new subcategory', category: '' });
+                                                            setShowSubcatDropdown(false);
+                                                        }}
+                                                    >
+                                                        <Text style={{
+                                                            fontSize: 14,
+                                                            fontFamily: FONT_FAMILY_SEMIBOLD,
+                                                            color: '#1D4ED8',
+                                                        }}>
+                                                            + Add new subcategory
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                </View>
+                                            )}
+
+                                            {/* 3. Price Input */}
+                                            <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_700, marginBottom: 6 }}>
+                                                Price (₹)
+                                            </Text>
+                                            <InputField
+                                                label=""
+                                                placeholderTextColor={COLORS.GRAY_400}
+                                                placeholder="e.g. 80"
+                                                value={itemPrice}
+                                                onChangeText={(text) => {
+                                                    const cleaned = text.replace(/[^0-9.]/g, '');
+                                                    setItemPrice(cleaned);
+                                                }}
+                                                keyboardType="numeric"
+                                            />
+
+                                            {/* 4. Add Service Full Width Button */}
+                                            <TouchableOpacity
+                                                style={{
+                                                    backgroundColor: '#8B5CF6',
+                                                    borderRadius: 12,
+                                                    paddingVertical: 14,
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    marginTop: 10,
+                                                    elevation: 3,
+                                                    shadowColor: '#8B5CF6',
+                                                    shadowOffset: { width: 0, height: 4 },
+                                                    shadowOpacity: 0.3,
+                                                    shadowRadius: 6,
+                                                }}
+                                                onPress={() => {
+                                                    const finalCategoryName = isCustomCat ? customCatName.trim() : (selectedCategory ? selectedCategory.name : '');
+                                                    const finalSubcatName = isCustomSubcat ? customSubcatName.trim() : (selectedSubcategory ? selectedSubcategory.name : '');
+
+                                                    if (!finalCategoryName) {
+                                                        Alert.alert("Required", "Please select or enter a category name.");
+                                                        return;
+                                                    }
+                                                    if (!finalSubcatName) {
+                                                        Alert.alert("Required", "Please select or enter a subcategory name.");
+                                                        return;
+                                                    }
+                                                    if (!itemPrice || isNaN(Number(itemPrice))) {
+                                                        Alert.alert("Required", "Please enter a valid numeric price.");
+                                                        return;
+                                                    }
+
+                                                    const newService = {
+                                                        category: finalCategoryName,
+                                                        name: finalSubcatName,
+                                                        price: itemPrice,
+                                                    };
+
+                                                    const currentServices = values.services.filter(s => s.name && s.price);
+                                                    setFieldValue('services', [...currentServices, newService]);
+
+                                                    // Reset Add Form
+                                                    setSelectedCategory(null);
+                                                    setIsCustomCat(false);
+                                                    setCustomCatName('');
+                                                    setSelectedSubcategory(null);
+                                                    setIsCustomSubcat(false);
+                                                    setCustomSubcatName('');
+                                                    setItemPrice('');
+                                                    setShowCatDropdown(false);
+                                                    setShowSubcatDropdown(false);
+                                                }}
+                                            >
+                                                <Text style={{
+                                                    color: COLORS.WHITE,
+                                                    fontFamily: FONT_FAMILY_SEMIBOLD,
+                                                    fontSize: 15,
+                                                }}>
+                                                    Add Service
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
+
+                                        {/* Added Services List Display */}
+                                        {values.services.filter(s => s.name && s.price).length > 0 && (
+                                            <View style={{ marginTop: 8 }}>
+                                                <Text style={{ fontSize: 14, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.BLACK, marginBottom: 10 }}>
+                                                    Added Services ({values.services.filter(s => s.name && s.price).length})
+                                                </Text>
+                                                {values.services.filter(s => s.name && s.price).map((service, idx) => (
+                                                    <View key={idx} style={{
+                                                        backgroundColor: COLORS.WHITE,
+                                                        borderRadius: 14,
+                                                        padding: 14,
+                                                        marginBottom: 10,
+                                                        flexDirection: 'row',
+                                                        justifyContent: 'space-between',
+                                                        alignItems: 'center',
+                                                        borderWidth: 1,
+                                                        borderColor: '#E5E7EB',
+                                                    }}>
+                                                        <View style={{ flex: 1 }}>
+                                                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                                                <Text style={{ fontSize: 15, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.BLACK, marginRight: 8 }}>
+                                                                    {service.name}
+                                                                </Text>
+                                                                <View style={{
+                                                                    backgroundColor: '#F3E8FF',
+                                                                    paddingHorizontal: 8,
+                                                                    paddingVertical: 2,
+                                                                    borderRadius: 10,
+                                                                }}>
+                                                                    <Text style={{ fontSize: 10, fontFamily: FONT_FAMILY_SEMIBOLD, color: '#7E22CE' }}>
+                                                                        {service.category || 'General'}
+                                                                    </Text>
+                                                                </View>
+                                                            </View>
+                                                            <Text style={{ fontSize: 14, fontFamily: FONT_FAMILY_EXTRABOLD, color: COLORS.PURPLE_600 }}>
+                                                                ₹{service.price}
+                                                            </Text>
+                                                        </View>
+                                                        <TouchableOpacity
+                                                            onPress={() => {
+                                                                const newServices = values.services.filter((_, i) => i !== idx);
+                                                                setFieldValue('services', newServices);
+                                                            }}
+                                                            style={{ padding: 6 }}
+                                                        >
+                                                            <Text style={{ fontSize: 12, color: COLORS.RED, fontFamily: FONT_FAMILY_SEMIBOLD }}>Remove</Text>
+                                                        </TouchableOpacity>
+                                                    </View>
+                                                ))}
                                             </View>
-                                        ))}
-
-
-                                        <TouchableOpacity
-                                            // onPress={addService}
-                                            onPress={() =>
-                                                setFieldValue('services', [...values.services, { name: '', price: '' }])
-                                            }
-                                            style={styles.addBtn}>
-                                            <Text style={styles.addBtnText}>+ Add Service</Text>
-                                        </TouchableOpacity>
+                                        )}
+                                        {touched.services && errors.services && typeof errors.services === 'string' && (
+                                            <Text style={styles.error}>{errors.services}</Text>
+                                        )}
                                     </View>
                                 )}
 
@@ -572,7 +951,10 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholder="Name as on bank account"
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.accountHolderName}
-                                            onChangeText={handleChange('accountHolderName')}
+                                            onChangeText={(text) => {
+                                                const cleaned = text.replace(/[^a-zA-Z\s]/g, '');
+                                                setFieldValue('accountHolderName', cleaned);
+                                            }}
                                         />
                                         {touched.accountHolderName && errors.accountHolderName && (
                                             <Text style={styles.error}>{errors.accountHolderName}</Text>
@@ -594,8 +976,12 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholder="Enter account number"
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.accountNumber}
-                                            onChangeText={handleChange('accountNumber')}
+                                            onChangeText={(text) => {
+                                                const cleaned = text.replace(/[^0-9]/g, '');
+                                                setFieldValue('accountNumber', cleaned);
+                                            }}
                                             keyboardType="numeric"
+                                            maxLength={18}
                                             isPassword
                                         />
                                         {touched.accountNumber && errors.accountNumber && (
@@ -607,8 +993,12 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholder="Re-enter account number"
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.confirmAccountNumber}
-                                            onChangeText={handleChange('confirmAccountNumber')}
+                                            onChangeText={(text) => {
+                                                const cleaned = text.replace(/[^0-9]/g, '');
+                                                setFieldValue('confirmAccountNumber', cleaned);
+                                            }}
                                             keyboardType="numeric"
+                                            maxLength={18}
                                             isPassword
                                         />
                                         {touched.confirmAccountNumber && errors.confirmAccountNumber && (
@@ -620,8 +1010,12 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholder="e.g., SBIN0001234"
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.ifscCode}
-                                            onChangeText={(text) => setFieldValue('ifscCode', text.toUpperCase())}
+                                            onChangeText={(text) => {
+                                                const cleaned = text.replace(/[^a-zA-Z0-9]/g, '');
+                                                setFieldValue('ifscCode', cleaned.toUpperCase());
+                                            }}
                                             autoCapitalize="characters"
+                                            maxLength={11}
                                         />
                                         {touched.ifscCode && errors.ifscCode && (
                                             <Text style={styles.error}>{errors.ifscCode}</Text>
@@ -632,7 +1026,10 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholder="e.g., Indore Main Branch"
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.branchName}
-                                            onChangeText={handleChange('branchName')}
+                                            onChangeText={(text) => {
+                                                const cleaned = text.replace(/[^a-zA-Z0-9\s]/g, '');
+                                                setFieldValue('branchName', cleaned);
+                                            }}
                                         />
                                         {touched.branchName && errors.branchName && (
                                             <Text style={styles.error}>{errors.branchName}</Text>

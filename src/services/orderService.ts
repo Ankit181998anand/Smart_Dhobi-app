@@ -51,13 +51,25 @@ export const orderService = {
     return response.data;
   },
 
-  getUserOrders: async (userId: string): Promise<OrderListResponse> => {
-    const response = await apiClient.get(`/orders/userOrders/${userId}`);
+  getUserOrders: async (userId: string, params?: { page?: number; limit?: number }): Promise<OrderListResponse> => {
+    const response = await apiClient.get(`/orders/userOrders/${userId}`, {
+      params: {
+        page: params?.page || 1,
+        limit: params?.limit || 10,
+        ...params,
+      },
+    });
     return response.data;
   },
 
-  getDhobiOrders: async (userId: string): Promise<OrderListResponse> => {
-    const response = await apiClient.get(`/orders/dhobiOrders/${userId}`);
+  getDhobiOrders: async (userId: string, params?: { page?: number; limit?: number }): Promise<OrderListResponse> => {
+    const response = await apiClient.get(`/orders/dhobiOrders/${userId}`, {
+      params: {
+        page: params?.page || 1,
+        limit: params?.limit || 10,
+        ...params,
+      },
+    });
     return response.data;
   },
 
@@ -78,6 +90,11 @@ export const orderService = {
 
   refund: async (payload: { orderId: string; amount: string; reason: string }): Promise<any> => {
     const response = await apiClient.post('/orders/refund', payload);
+    return response.data;
+  },
+
+  getTimeline: async (orderId: string): Promise<{ success: boolean; data: any[] }> => {
+    const response = await apiClient.get(`/orders/${orderId}/timeline`);
     return response.data;
   },
 };

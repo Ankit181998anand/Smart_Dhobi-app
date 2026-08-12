@@ -25,6 +25,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import { showMessage } from 'react-native-flash-message';
 import { userService } from '../../../services/userService';
 import { Address } from '../../../types';
+import { nameRegex, addressRegex } from '../../../utils/validationSchema';
 
 type AddressListRouteProp = RouteProp<RootStackParamList, 'AddressList'>;
 
@@ -67,6 +68,24 @@ const AddressListScreen = () => {
             showMessage({
                 message: "Error",
                 description: "Please fill all fields",
+                type: "danger",
+            });
+            return;
+        }
+
+        if (!nameRegex.test(title)) {
+            showMessage({
+                message: "Error",
+                description: "Label can only contain alphabets and spaces",
+                type: "danger",
+            });
+            return;
+        }
+
+        if (!addressRegex.test(address)) {
+            showMessage({
+                message: "Error",
+                description: "Address contains invalid characters. No dots or special symbols allowed.",
                 type: "danger",
             });
             return;
@@ -216,14 +235,14 @@ const AddressListScreen = () => {
                                     label="Label (e.g. Home, Office, Gym)"
                                     placeholder="Home"
                                     value={title}
-                                    onChangeText={setTitle}
+                                    onChangeText={(text) => setTitle(text.replace(/[^a-zA-Z\s]/g, ''))}
                                 />
 
                                 <InputField
                                     label="Full Address"
                                     placeholder="Street name, Building No, Area, Landmark..."
                                     value={address}
-                                    onChangeText={setAddress}
+                                    onChangeText={(text) => setAddress(text.replace(/[^a-zA-Z0-9\s,\-]/g, ''))}
                                     multiline
                                     numberOfLines={4}
                                     containerStyle={{ height: 120 }}

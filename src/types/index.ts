@@ -17,8 +17,10 @@ export interface User {
 export interface Service {
   _id: string;
   name: string;
+  category?: string;
   price: number;
   description?: string;
+  isActive?: boolean;
 }
 
 export interface Provider {
@@ -85,6 +87,12 @@ export interface Order {
   createdAt: string;
   updatedAt: string;
   razorpayOrderId?: string;
+  pickupRider?: any;
+  deliveryRider?: any;
+  proofImages?: {
+    pickup?: string[];
+    delivery?: string[];
+  };
 }
 
 export interface Analytics {

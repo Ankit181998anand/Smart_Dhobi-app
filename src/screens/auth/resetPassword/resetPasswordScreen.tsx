@@ -17,6 +17,7 @@ import InputField from '../../../components/InputField';
 import COLORS from '../../../utils/constant';
 import { SVG_ICON } from '../../../assets/Svg/svgIcon';
 import styles from '../register/styles';
+import { passwordRegex } from '../../../utils/validationSchema';
 
 type ResetPasswordScreenProps = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'ResetPassword'>;
@@ -31,8 +32,8 @@ const ResetPasswordScreen = ({ navigation, route }: ResetPasswordScreenProps) =>
     const [isLoading, setIsLoading] = useState(false);
 
     const handleReset = async () => {
-        if (!newPassword || newPassword.length < 6) {
-            Alert.alert('Error', 'Password must be at least 6 characters');
+        if (!newPassword || !passwordRegex.test(newPassword)) {
+            Alert.alert('Error', 'Password must contain at least 8 characters, one uppercase, one lowercase, one number and one special character');
             return;
         }
         if (newPassword !== confirmPassword) {

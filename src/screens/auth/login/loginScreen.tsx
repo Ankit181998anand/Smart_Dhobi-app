@@ -1,11 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-    Alert,
     KeyboardAvoidingView,
     Platform,
     SafeAreaView,
     ScrollView,
-    StatusBar,
     Text,
     TouchableOpacity,
     View,
@@ -26,6 +24,8 @@ import { authService } from '../../../services/authService';
 import { useDispatch } from 'react-redux';
 import { loginFailure, loginStart, loginSuccess } from '../../../redux/slices/authSlice';
 
+import { showMessage } from 'react-native-flash-message';
+
 type LoginScreenProps = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'Login'>;
 };
@@ -35,7 +35,7 @@ type LoginValues = {
     password: string;
 };
 
-const LoginScreen = ({ navigation }: LoginScreenProps) => {
+const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
     const insets = useSafeAreaInsets();
     const isFocused = useIsFocused();
     const dispatch = useDispatch();
@@ -43,9 +43,7 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
 
     useEffect(() => {
         if (isFocused) {
-            StatusBar.setBarStyle('dark-content');
-            StatusBar.setBackgroundColor('transparent');
-            StatusBar.setTranslucent(true);
+            setIsLoading(false);
         }
     }, [isFocused]);
 
@@ -54,7 +52,14 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
             setIsLoading(true);
             dispatch(loginStart());
 
-            const response = await authService.login(values);
+            const cleanedValues = {
+                email: values.email.trim(),
+                password: values.password
+            };
+
+            console.log('[LOGIN SCREEN PAYLOAD]', JSON.stringify(cleanedValues, null, 2));
+
+            const response = await authService.login(cleanedValues);
 
             // Logic from docs: mainUserId mapping
             const userData = response.user;
@@ -69,6 +74,14 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                 }
             }));
 
+            // Register FCM Push Token
+            try {
+                const { initFCM } = require('../../../services/fcmService');
+                initFCM();
+            } catch (fcmErr) {
+                console.error('[Login] Error initializing FCM:', fcmErr);
+            }
+
             setIsLoading(false);
 
             // Navigation based on role
@@ -82,9 +95,35 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
         } catch (error: any) {
             console.error("Login error:", error);
             setIsLoading(false);
-            const errorMsg = error.response?.data?.message || error.message || "Login Failed";
+            const responseData = error.response?.data;
+
+            if (responseData?.mobileVerificationRequired) {
+                const { cleanMobileNumber } = require('../../../utils/constant');
+                const rawMobile = responseData.mobile || '';
+                const cleanedMobile = cleanMobileNumber(rawMobile);
+                
+                showMessage({
+                    message: "Verification Required",
+                    description: responseData.message || "Please verify your mobile number to continue.",
+                    type: "warning",
+                    duration: 4000,
+                });
+
+                navigation.navigate('VerifyOTP', {
+                    mobile: cleanedMobile,
+                    email: values.email.trim(),
+                    fromRegister: false
+                });
+                return;
+            }
+
+            const errorMsg = responseData?.message || responseData?.error || error.message || "Invalid email or password";
             dispatch(loginFailure(errorMsg));
-            Alert.alert("Login Failed", errorMsg);
+            showMessage({
+                message: errorMsg,
+                type: "danger",
+                duration: 3000,
+            });
         }
     };
 
@@ -117,15 +156,16 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                             validationSchema={loginSchema}
                             onSubmit={handleLogin}
                         >
-                            {({ handleChange, handleSubmit, values, errors, touched }) => (
+                            {({ handleChange, setFieldValue, handleSubmit, values, errors, touched }) => (
                                 <View style={styles.inputContainer}>
                                     <InputField
                                         label="Email Address"
                                         placeholder="your.email@example.com"
                                         iconSource={SVG_ICON.mail_Icon(COLORS.DarkGray)}
                                         value={values.email}
-                                        onChangeText={handleChange('email')}
+                                        onChangeText={(text) => setFieldValue('email', text.replace(/\s+/g, ''))}
                                         keyboardType={'email-address'}
+                                        autoCapitalize={'none'}
                                     />
                                     {touched.email && errors.email && (
                                         <Text style={styles.error}>{errors.email}</Text>

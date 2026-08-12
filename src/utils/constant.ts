@@ -134,3 +134,18 @@ export const FONT_FAMILY_MEDIUM = 'Roboto-Medium';
 export const FONT_FAMILY_SEMIBOLD = 'Roboto-SemiBold';
 export const FONT_FAMILY_EXTRABOLD = 'Roboto-ExtraBold';
 export const FONT_FAMILY_ITALIC = 'Roboto-Italic';
+
+/**
+ * Sanitizes mobile numbers by removing non-digits, country code (+91 / 91), and leading zeros
+ * ensuring clean 10-digit mobile number format for backend API payloads.
+ */
+export const cleanMobileNumber = (mob: string | undefined | null): string => {
+    if (!mob) return '';
+    let digits = String(mob).replace(/[^0-9]/g, '');
+    if (digits.length === 12 && digits.startsWith('91')) {
+        digits = digits.slice(2);
+    } else if (digits.length > 10) {
+        digits = digits.slice(-10);
+    }
+    return digits;
+};

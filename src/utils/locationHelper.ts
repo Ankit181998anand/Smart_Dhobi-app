@@ -132,4 +132,16 @@ export const getAddressFromCoordinates = async (latitude: number, longitude: num
     }
 };
 
+export const getShortAddress = (fullAddress: string) => {
+    if (!fullAddress) return '';
+    const parts = fullAddress.split(',').map(p => p.trim()).filter(Boolean);
+    const filtered = parts.filter(p => !/^\d{5,6}$/.test(p) && p.toLowerCase() !== 'india');
+    if (filtered.length === 0) return fullAddress;
+    if (filtered.length <= 2) return filtered.join(', ');
+    const first = filtered[0];
+    const city = filtered[filtered.length - 2] || filtered[filtered.length - 1];
+    if (first.toLowerCase() === city.toLowerCase()) return first;
+    return `${first}, ${city}`;
+};
+
 export { openSettings };

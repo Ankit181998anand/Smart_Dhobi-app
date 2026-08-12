@@ -137,4 +137,14 @@ export const SVG_ICON = {
   Bag_Timer: (color = '#1C1B1F') => `
 <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="${color}"><path d="M240-80q-33 0-56.5-23.5T160-200v-400q0-33 23.5-56.5T240-680h40v-80q0-83 58.5-141.5T520-960q83 0 141.5 58.5T720-760v80h80q33 0 56.5 23.5T880-600v400q0 33-23.5 56.5T800-80H240Zm0-80h560v-400H240v400Zm80-480h400v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Zm280-80h80v-160h160v-80H520v160H360v80h160v160Z"/></svg>
 `,
+  Notification_Icon: (color = '#1C1B1F') => `
+<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="${color}">
+  <path d="M160-200v-80h80v-280q0-83 50-147.5T420-792v-28q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v28q70 23 120 87.5T720-560v280h80v80H160Zm320-300Zm0 420q-33 0-56.5-23.5T400-120h160q0 33-23.5 56.5T480-80ZM320-280h320v-280q0-66-47-113t-113-47q-66 0-113 47t-47 113v280Z"/>
+</svg>
+`,
+  Trash_Icon: (color = '#1C1B1F') => `
+<svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px" fill="${color}">
+  <path d="M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"/>
+</svg>
+`,
 };

@@ -17,7 +17,7 @@ import { Formik } from "formik";
 import { RootStackParamList } from "../../../navigations/types";
 import { authService } from "../../../services/authService";
 import { SVG_ICON } from "../../../assets/Svg/svgIcon";
-import COLORS from "../../../utils/constant";
+import COLORS, { cleanMobileNumber } from "../../../utils/constant";
 import { getAddressFromCoordinates, requestAndFetchLocation, LocationResult } from "../../../utils/locationHelper";
 import { registrationSchema } from "../../../utils/validationSchema";
 import * as Yup from 'yup';
@@ -59,11 +59,13 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
         try {
             setIsRegistering(true);
 
+            const cleanedMobile = cleanMobileNumber(values.mobile);
+
             const payload = {
                 name: values.fullName,
                 email: values.email,
                 password: values.password,
-                mobile: values.mobile,
+                mobile: cleanedMobile,
                 serviceAreas: values.address,
                 location: {
                     coordinates: values.coordinates || [86.2029, 22.8046]
@@ -75,10 +77,10 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
             console.log("[CUSTOMER REGISTER] Response:", response);
             setIsRegistering(false);
 
-            Alert.alert('Registration Successful', response.message || 'OTP sent for verification', [
+            Alert.alert('Registration Successful', response.message || 'OTP sent to your mobile number', [
                 {
                     text: 'Verify OTP',
-                    onPress: () => navigation.navigate('VerifyOTP', { email: values.email, fromRegister: true })
+                    onPress: () => navigation.navigate('VerifyOTP', { mobile: values.mobile, email: values.email, fromRegister: true })
                 }
             ]);
         } catch (error: any) {
@@ -153,7 +155,10 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                                     placeholder="Enter your full name"
                                     iconSource={SVG_ICON.PerSon_Add(COLORS.GRAY_400)}
                                     value={values.fullName}
-                                    onChangeText={handleChange('fullName')}
+                                    onChangeText={(text) => {
+                                        const cleaned = text.replace(/[^a-zA-Z\s]/g, '');
+                                        setFieldValue('fullName', cleaned);
+                                    }}
                                 />
                                 {touched.fullName && errors.fullName && (
                                     <Text style={styles.error}>{errors.fullName}</Text>
@@ -164,8 +169,9 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                                     placeholder="your.email@example.com"
                                     iconSource={SVG_ICON.mail_Icon(COLORS.GRAY_400)}
                                     value={values.email}
-                                    onChangeText={handleChange('email')}
+                                    onChangeText={(text) => setFieldValue('email', text.replace(/\s+/g, ''))}
                                     keyboardType={'email-address'}
+                                    autoCapitalize={'none'}
                                 />
                                 {touched.email && errors.email && (
                                     <Text style={styles.error}>{errors.email}</Text>
@@ -176,7 +182,10 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                                     placeholder="10-digit mobile number"
                                     iconSource={SVG_ICON.Call_Icon(COLORS.GRAY_400)}
                                     value={values.mobile}
-                                    onChangeText={handleChange('mobile')}
+                                    onChangeText={(text) => {
+                                        const cleaned = text.replace(/[^0-9]/g, '');
+                                        setFieldValue('mobile', cleaned);
+                                    }}
                                     keyboardType={'number-pad'}
                                     maxLength={10}
                                 />

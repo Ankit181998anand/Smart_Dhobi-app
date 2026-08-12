@@ -17,6 +17,7 @@ import InputField from '../../../components/InputField';
 import COLORS from '../../../utils/constant';
 import { SVG_ICON } from '../../../assets/Svg/svgIcon';
 import styles from '../../auth/register/styles';
+import { passwordRegex } from '../../../utils/validationSchema';
 
 const ChangePasswordScreen = ({ navigation }: any) => {
     const insets = useSafeAreaInsets();
@@ -28,15 +29,16 @@ const ChangePasswordScreen = ({ navigation }: any) => {
     const [otpSent, setOtpSent] = useState(false);
 
     const handleSendOTP = async () => {
-        if (!user?.email) return;
+        const identifier = user?.mobile || user?.email;
+        if (!identifier) return;
 
         try {
             setIsLoading(true);
-            const response = await authService.forgotPassword(user.email);
-            console.log("response", response)
+            const response = await authService.forgotPassword(identifier);
+            console.log("response", response);
             setIsLoading(false);
             setOtpSent(true);
-            Alert.alert('Success', 'OTP has been sent to your email.');
+            Alert.alert('Success', 'OTP has been sent to your mobile number.');
         } catch (error: any) {
             setIsLoading(false);
             Alert.alert('Error', error.response?.data?.message || 'Failed to send OTP');
@@ -48,8 +50,8 @@ const ChangePasswordScreen = ({ navigation }: any) => {
             Alert.alert('Error', 'Please enter a valid 6-digit OTP');
             return;
         }
-        if (!newPassword || newPassword.length < 6) {
-            Alert.alert('Error', 'New password must be at least 6 characters');
+        if (!newPassword || !passwordRegex.test(newPassword)) {
+            Alert.alert('Error', 'Password must contain at least 8 characters, one uppercase, one lowercase, one number and one special character');
             return;
         }
         if (newPassword !== confirmPassword) {
@@ -61,6 +63,7 @@ const ChangePasswordScreen = ({ navigation }: any) => {
             setIsLoading(true);
             await authService.resetPassword({
                 email: user?.email,
+                mobile: user?.mobile,
                 otp,
                 newPassword
             });
@@ -101,15 +104,15 @@ const ChangePasswordScreen = ({ navigation }: any) => {
                     >
                         <View style={styles.inputContainer}>
                             <InputField
-                                label="Registered Email"
-                                value={user?.email || ''}
+                                label="Registered Mobile Number"
+                                value={user?.mobile || user?.email || ''}
                                 editable={false}
-                                iconSource={SVG_ICON.mail_Icon(COLORS.GRAY_100)}
+                                iconSource={SVG_ICON.Call_Icon(COLORS.GRAY_400)}
                             />
 
                             <View style={{ marginTop: 10 }}>
                                 <GradientButton
-                                    title={otpSent ? "Resend OTP" : "Send OTP to Email"}
+                                    title={otpSent ? "Resend OTP" : "Send OTP to Mobile"}
                                     onPress={handleSendOTP}
                                     type="outlined"
                                     loading={isLoading && !otpSent}

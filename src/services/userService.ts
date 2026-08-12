@@ -20,8 +20,14 @@ export const userService = {
     return response.data;
   },
 
-  getOrders: async (): Promise<UserOrdersResponse> => {
-    const response = await apiClient.get('/users/orders');
+  getOrders: async (params?: { page?: number; limit?: number }): Promise<UserOrdersResponse> => {
+    const response = await apiClient.get('/users/orders', {
+      params: {
+        page: params?.page || 1,
+        limit: params?.limit || 10,
+        ...params,
+      },
+    });
     return response.data;
   },
 
@@ -30,9 +36,14 @@ export const userService = {
     return response.data;
   },
   
-  getAddresses: async (): Promise<{ addresses: any[] }> => {
-    // Note: Assuming endpoint /users/addresses exists based on requirement
-    const response = await apiClient.get('/users/addresses');
+  getAddresses: async (params?: { page?: number; limit?: number }): Promise<{ addresses: any[] }> => {
+    const response = await apiClient.get('/users/addresses', {
+      params: {
+        page: params?.page || 1,
+        limit: params?.limit || 10,
+        ...params,
+      },
+    });
     return response.data;
   },
 

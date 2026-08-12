@@ -72,8 +72,26 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
                 {
                     text: "Logout",
                     style: "destructive",
-                    onPress: () => {
+                    onPress: async () => {
+                        try {
+                            const { clearFCMToken } = require('../../../services/fcmService');
+                            await clearFCMToken();
+                        } catch (fcmErr) {
+                            console.error("Error clearing FCM token on logout:", fcmErr);
+                        }
+
                         dispatch(logout());
+                        try {
+                            const { showMessage } = require('react-native-flash-message');
+                            showMessage({
+                                message: "Logged Out",
+                                description: "You have been logged out successfully.",
+                                type: "success",
+                                duration: 3000,
+                            });
+                        } catch (msgErr) {
+                            console.error("Flash message error:", msgErr);
+                        }
                         navigation.dispatch(
                             CommonActions.reset({
                                 index: 0,
@@ -126,19 +144,19 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
 
                     <View style={styles.avatarContainer}>
                         <View style={styles.avatarLarge}>
-                            <Text style={styles.avatarTextLarge}>{(profileData?.name || user?.name)?.charAt(0).toUpperCase()}</Text>
+                            <Text style={styles.avatarTextLarge}>{(user?.name || profileData?.name)?.charAt(0).toUpperCase()}</Text>
                         </View>
                     </View>
                 </View>
 
                 {/* User Info Section */}
                 <View style={styles.userInfoSection}>
-                    {isLoading && !profileData ? (
+                    {isLoading && !profileData && !user ? (
                         <ActivityIndicator size="small" color={COLORS.PURPLE_600} style={{ marginBottom: 10 }} />
                     ) : (
                         <>
-                            <Text style={styles.userName}>{profileData?.name || user?.name}</Text>
-                            <Text style={styles.userEmail}>{profileData?.email || user?.email}</Text>
+                            <Text style={styles.userName}>{user?.name || profileData?.name}</Text>
+                            <Text style={styles.userEmail}>{user?.email || profileData?.email}</Text>
                         </>
                     )}
                     <View style={styles.roleBadge}>
@@ -208,7 +226,7 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
 
             </ScrollView>
 
-            <View style={[styles.logoutContainer, { paddingBottom: insets.bottom + 20 }]}>
+            <View style={[styles.logoutContainer, { paddingBottom: 10 }]}>
                 <TouchableOpacity
                     style={styles.logoutBtn}
                     onPress={handleLogout}
@@ -242,7 +260,7 @@ const styles = StyleSheet.create({
     },
     headerBackground: {
         width: '100%',
-        height: 180,
+        height: 150,
         alignItems: 'center',
         borderBottomLeftRadius: 450,
         borderBottomRightRadius: 10,
@@ -253,7 +271,7 @@ const styles = StyleSheet.create({
         color: COLORS.WHITE,
     },
     avatarContainer: {
-        marginTop: -40,
+        marginTop: -45,
         padding: 5,
         backgroundColor: COLORS.WHITE,
         borderRadius: 55,
@@ -306,7 +324,6 @@ const styles = StyleSheet.create({
     },
     menuSection: {
         paddingHorizontal: 16,
-        marginTop: 20,
     },
     sectionTitle: {
         fontSize: 14,

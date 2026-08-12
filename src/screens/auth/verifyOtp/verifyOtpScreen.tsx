@@ -22,11 +22,11 @@ import styles from '../register/styles';
 
 type VerifyOTPScreenProps = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'VerifyOTP'>;
-    route: { params: { email: string; fromRegister?: boolean } };
+    route: { params: { mobile?: string; email?: string; fromRegister?: boolean } };
 };
 
 const VerifyOTPScreen = ({ navigation, route }: VerifyOTPScreenProps) => {
-    const { email, fromRegister } = route.params;
+    const { mobile, email, fromRegister } = route.params;
     const insets = useSafeAreaInsets();
 
     const [otp, setOtp] = useState('');
@@ -44,25 +44,31 @@ const VerifyOTPScreen = ({ navigation, route }: VerifyOTPScreenProps) => {
     }, [timer]);
 
     const handleVerify = async () => {
-        if (otp.length < 4) {
-            Alert.alert('Error', 'Please enter a valid OTP');
+        if (!otp || !/^[0-9]{6}$/.test(otp)) {
+            Alert.alert('Error', 'Please enter a valid 6-digit OTP');
             return;
         }
 
         try {
             setIsLoading(true);
-            const response = await authService.verifyOtp({ email, otp });
+            let response: any;
+            if (email) {
+                response = await authService.verifyOtp({ email, otp });
+            } else if (mobile) {
+                response = await authService.verifyMobileOtp({ mobile, otp });
+            } else {
+                response = await authService.verifyOtp({ email: '', otp });
+            }
             setIsLoading(false);
 
-            Alert.alert('Success', response.message || 'Verification successful', [
+            Alert.alert('Success', response.message || 'OTP verified successfully', [
                 {
                     text: 'OK',
                     onPress: () => {
                         if (fromRegister) {
                             navigation.navigate('Login');
                         } else {
-                            // If verifying for password reset, navigate to ResetPassword
-                            navigation.navigate('ResetPassword', { email, otp });
+                            navigation.navigate('ResetPassword', { email: email || '', otp });
                         }
                     }
                 }
@@ -75,9 +81,13 @@ const VerifyOTPScreen = ({ navigation, route }: VerifyOTPScreenProps) => {
 
     const handleResend = async () => {
         try {
-            await authService.forgotPassword(email);
+            if (email) {
+                await authService.forgotPassword(email);
+            } else if (mobile) {
+                await authService.forgotPassword(mobile);
+            }
             setTimer(60);
-            Alert.alert('Success', 'OTP resent successfully');
+            Alert.alert('Success', 'OTP resent to your email address successfully');
         } catch (error: any) {
             Alert.alert('Error', error.response?.data?.message || 'Failed to resend OTP');
         }
@@ -89,7 +99,7 @@ const VerifyOTPScreen = ({ navigation, route }: VerifyOTPScreenProps) => {
             <View style={styles.rightSection}>
                 <Header
                     title="Verify OTP"
-                    subtitle={`Enter the code sent to ${email}`}
+                    subtitle={`Enter the 6-digit code sent to ${email || mobile || 'your email'}`}
                     textStyle={{ textAlign: 'center' }}
                 />
 
@@ -106,7 +116,7 @@ const VerifyOTPScreen = ({ navigation, route }: VerifyOTPScreenProps) => {
                                 label="OTP Code"
                                 placeholder="123456"
                                 value={otp}
-                                onChangeText={setOtp}
+                                onChangeText={(text) => setOtp(text.replace(/[^0-9]/g, ''))}
                                 keyboardType="number-pad"
                                 iconSource={SVG_ICON.lock_Icon(COLORS.DarkGray)}
                             />

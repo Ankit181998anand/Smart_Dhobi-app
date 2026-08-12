@@ -17,12 +17,14 @@ import { useNavigation } from '@react-navigation/native';
 import COLORS, { FONT_FAMILY_EXTRABOLD, FONT_FAMILY_MEDIUM, FONT_FAMILY_SEMIBOLD } from '../../../utils/constant';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { providerService } from '../../../services/providerService';
+import { categoryService, Category, Subcategory } from '../../../services/categoryService';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../../redux/store';
 import { SvgXml } from 'react-native-svg';
 import { SVG_ICON } from '../../../assets/Svg/svgIcon';
 import Header from '../../../components/Header';
 import LinearGradient from 'react-native-linear-gradient';
+import { priceRegex } from '../../../utils/validationSchema';
 
 const ManageServicesScreen = () => {
     const navigation = useNavigation();
@@ -33,8 +35,22 @@ const ManageServicesScreen = () => {
     const [services, setServices] = useState<any[]>([]);
     const [showModal, setShowModal] = useState(false);
     const [editingService, setEditingService] = useState<any>(null);
-    const [name, setName] = useState('');
+
+    // Category & Subcategory states
+    const [categories, setCategories] = useState<Category[]>([]);
+    const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
+
+    const [selectedCatObj, setSelectedCatObj] = useState<Category | null>(null);
+    const [isCustomCat, setIsCustomCat] = useState<boolean>(false);
+    const [customCatName, setCustomCatName] = useState<string>('');
+
+    const [selectedSubcatObj, setSelectedSubcatObj] = useState<Subcategory | null>(null);
+    const [isCustomSubcat, setIsCustomSubcat] = useState<boolean>(false);
+    const [customSubcatName, setCustomSubcatName] = useState<string>('');
+
     const [price, setPrice] = useState('');
+    const [showCatDropdown, setShowCatDropdown] = useState<boolean>(false);
+    const [showSubcatDropdown, setShowSubcatDropdown] = useState<boolean>(false);
 
     const fetchServices = useCallback(async () => {
         try {
@@ -46,39 +62,94 @@ const ManageServicesScreen = () => {
             setServices(providerData.services || []);
         } catch (error) {
             console.error("Fetch services error:", error);
-            // Alert.alert("Error", "Failed to load services");
         } finally {
             setIsLoading(false);
         }
     }, [user?._id, user?.mainUserId]);
 
+    const fetchCategories = useCallback(async () => {
+        try {
+            const res = await categoryService.getCategories();
+            if (res?.data && Array.isArray(res.data)) {
+                setCategories(res.data);
+            }
+        } catch (err) {
+            console.error("Fetch categories error:", err);
+        }
+    }, []);
+
+    const fetchSubcategories = async (categoryId?: string) => {
+        try {
+            const res = await categoryService.getSubcategories(categoryId);
+            if (res?.data && Array.isArray(res.data)) {
+                setSubcategories(res.data);
+            }
+        } catch (err) {
+            console.error("Fetch subcategories error:", err);
+        }
+    };
+
     useEffect(() => {
         fetchServices();
-    }, [fetchServices]);
+        fetchCategories();
+    }, [fetchServices, fetchCategories]);
 
     const handleSave = async () => {
-        if (!name || !price) {
-            Alert.alert("Error", "Please fill all fields");
+        const finalCategory = isCustomCat ? customCatName.trim() : (selectedCatObj ? selectedCatObj.name : '');
+        const finalName = isCustomSubcat ? customSubcatName.trim() : (selectedSubcatObj ? selectedSubcatObj.name : '');
+
+        if (!finalCategory) {
+            Alert.alert("Required", "Please select or enter a category name.");
+            return;
+        }
+
+        if (!finalName) {
+            Alert.alert("Required", "Please select or enter a subcategory name.");
+            return;
+        }
+
+        if (!price || !priceRegex.test(price)) {
+            Alert.alert("Error", "Price must be a valid number.");
             return;
         }
 
         try {
             setIsLoading(true);
+            const providerId = user?.mainUserId || user?._id || '';
+            const payload = {
+                category: finalCategory,
+                name: finalName,
+                price: Number(price),
+            };
+
             if (editingService) {
-                await providerService.updateService(user?.mainUserId || user?._id || '', editingService._id, { name, price });
+                await providerService.updateService(providerId, editingService._id, payload);
             } else {
-                await providerService.addService(user?.mainUserId || user?._id || '', { name, price });
+                await providerService.addService(providerId, payload);
             }
+
             setShowModal(false);
-            setEditingService(null);
-            setName('');
-            setPrice('');
+            resetForm();
             fetchServices();
         } catch (error) {
+            console.error("Save service error:", error);
             Alert.alert("Error", "Failed to save service");
         } finally {
             setIsLoading(false);
         }
+    };
+
+    const resetForm = () => {
+        setEditingService(null);
+        setSelectedCatObj(null);
+        setIsCustomCat(false);
+        setCustomCatName('');
+        setSelectedSubcatObj(null);
+        setIsCustomSubcat(false);
+        setCustomSubcatName('');
+        setPrice('');
+        setShowCatDropdown(false);
+        setShowSubcatDropdown(false);
     };
 
     const handleDelete = (serviceId: string) => {
@@ -106,8 +177,28 @@ const ManageServicesScreen = () => {
 
     const openEdit = (service: any) => {
         setEditingService(service);
-        setName(service.name);
+
+        const matchingCat = categories.find(c => c.name.toLowerCase() === (service.category || '').toLowerCase());
+        if (matchingCat) {
+            setSelectedCatObj(matchingCat);
+            setIsCustomCat(false);
+            setCustomCatName('');
+            fetchSubcategories(matchingCat._id);
+        } else {
+            setSelectedCatObj({ _id: 'custom', name: service.category || 'Custom' });
+            setIsCustomCat(true);
+            setCustomCatName(service.category || '');
+        }
+
+        setSelectedSubcatObj({ _id: 'item', name: service.name, category: '' });
+        setIsCustomSubcat(false);
+        setCustomSubcatName(service.name);
         setPrice(service.price.toString());
+        setShowModal(true);
+    };
+
+    const openAdd = () => {
+        resetForm();
         setShowModal(true);
     };
 
@@ -127,12 +218,17 @@ const ManageServicesScreen = () => {
                 </View>
             ) : (
                 <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
-                    <Text style={styles.subtitle}>Define the items and pricing you offer to customers.</Text>
+                    <Text style={styles.subtitle}>Define the categories, items, and pricing you offer to customers.</Text>
 
                     {services.map((service) => (
                         <View key={service._id} style={styles.serviceCard}>
                             <View style={styles.serviceInfo}>
-                                <Text style={styles.serviceName}>{service.name}</Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                    <Text style={styles.serviceName}>{service.name}</Text>
+                                    <View style={styles.categoryBadge}>
+                                        <Text style={styles.categoryBadgeText}>{service.category || 'General'}</Text>
+                                    </View>
+                                </View>
                                 <Text style={styles.servicePrice}>₹{service.price}</Text>
                             </View>
                             <View style={styles.actions}>
@@ -156,12 +252,7 @@ const ManageServicesScreen = () => {
 
             <TouchableOpacity
                 style={[styles.fab, { bottom: insets.bottom + 20 }]}
-                onPress={() => {
-                    setEditingService(null);
-                    setName('');
-                    setPrice('');
-                    setShowModal(true);
-                }}
+                onPress={openAdd}
             >
                 <LinearGradient colors={['#4F46E5', '#7C3AED']} style={styles.fabGradient}>
                     <Text style={styles.fabText}>+ Add Service</Text>
@@ -180,21 +271,193 @@ const ManageServicesScreen = () => {
                             <View style={styles.modalContent}>
                                 <Text style={styles.modalTitle}>{editingService ? 'Edit Service' : 'Add New Service'}</Text>
 
-                                <Text style={styles.label}>Service Name</Text>
-                                <TextInput
-                                    style={styles.input}
-                                    placeholder="e.g., Wash & Fold (Shirt)"
-                                    value={name}
-                                    onChangeText={setName}
-                                />
+                                {/* 1. Category Dropdown */}
+                                <Text style={styles.label}>Category *</Text>
+                                <TouchableOpacity
+                                    style={styles.dropdownBox}
+                                    onPress={() => {
+                                        setShowCatDropdown(!showCatDropdown);
+                                        setShowSubcatDropdown(false);
+                                    }}
+                                >
+                                    <Text style={{
+                                        fontSize: 14,
+                                        fontFamily: FONT_FAMILY_MEDIUM,
+                                        color: isCustomCat ? COLORS.PURPLE_600 : (selectedCatObj ? COLORS.BLACK : COLORS.GRAY_400),
+                                    }}>
+                                        {isCustomCat ? '+ Add new category' : (selectedCatObj ? selectedCatObj.name : 'Select a category')}
+                                    </Text>
+                                    <SvgXml
+                                        xml={SVG_ICON.arrow_Right(COLORS.GRAY_500)}
+                                        width={14}
+                                        height={14}
+                                        style={{ transform: [{ rotate: showCatDropdown ? '270deg' : '90deg' }] }}
+                                    />
+                                </TouchableOpacity>
 
-                                <Text style={styles.label}>Price (₹)</Text>
+                                {/* Custom Category Text Field */}
+                                {isCustomCat && (
+                                    <View style={{ marginBottom: 14 }}>
+                                        <TextInput
+                                            style={styles.input}
+                                            placeholder="e.g. Ironing, Dry Cleaning"
+                                            value={customCatName}
+                                            onChangeText={(text) => setCustomCatName(text)}
+                                        />
+                                    </View>
+                                )}
+
+                                {/* Category Options Menu */}
+                                {showCatDropdown && (
+                                    <View style={styles.dropdownMenu}>
+                                        <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
+                                            {categories.map((cat) => (
+                                                <TouchableOpacity
+                                                    key={cat._id}
+                                                    style={[styles.dropdownItem, !isCustomCat && selectedCatObj?._id === cat._id && { backgroundColor: '#F3E8FF' }]}
+                                                    onPress={() => {
+                                                        setSelectedCatObj(cat);
+                                                        setIsCustomCat(false);
+                                                        setCustomCatName('');
+                                                        setSelectedSubcatObj(null);
+                                                        setIsCustomSubcat(false);
+                                                        setCustomSubcatName('');
+                                                        setShowCatDropdown(false);
+                                                        fetchSubcategories(cat._id);
+                                                    }}
+                                                >
+                                                    <Text style={{
+                                                        fontSize: 14,
+                                                        fontFamily: !isCustomCat && selectedCatObj?._id === cat._id ? FONT_FAMILY_SEMIBOLD : FONT_FAMILY_MEDIUM,
+                                                        color: !isCustomCat && selectedCatObj?._id === cat._id ? COLORS.PURPLE_600 : COLORS.BLACK,
+                                                    }}>
+                                                        {cat.name}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            ))}
+
+                                            <TouchableOpacity
+                                                style={[styles.dropdownItem, { backgroundColor: isCustomCat ? '#F3E8FF' : '#FAF5FF' }]}
+                                                onPress={() => {
+                                                    setIsCustomCat(true);
+                                                    setSelectedCatObj({ _id: 'custom', name: '+ Add new category' });
+                                                    setSelectedSubcatObj(null);
+                                                    setIsCustomSubcat(false);
+                                                    setCustomSubcatName('');
+                                                    setShowCatDropdown(false);
+                                                }}
+                                            >
+                                                <Text style={{
+                                                    fontSize: 14,
+                                                    fontFamily: FONT_FAMILY_SEMIBOLD,
+                                                    color: COLORS.PURPLE_600,
+                                                }}>
+                                                    + Add new category
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </ScrollView>
+                                    </View>
+                                )}
+
+                                {/* 2. Subcategory Dropdown */}
+                                <Text style={styles.label}>Subcategory *</Text>
+                                <TouchableOpacity
+                                    style={styles.dropdownBox}
+                                    onPress={() => {
+                                        if (!selectedCatObj && !isCustomCat) {
+                                            Alert.alert("Select Category First", "Please select or add a category above first.");
+                                            return;
+                                        }
+                                        setShowSubcatDropdown(!showSubcatDropdown);
+                                        setShowCatDropdown(false);
+                                    }}
+                                >
+                                    <Text style={{
+                                        fontSize: 14,
+                                        fontFamily: FONT_FAMILY_MEDIUM,
+                                        color: isCustomSubcat ? COLORS.PURPLE_600 : (selectedSubcatObj ? COLORS.BLACK : COLORS.GRAY_400),
+                                    }}>
+                                        {!selectedCatObj && !isCustomCat
+                                            ? 'Choose a category first'
+                                            : isCustomSubcat
+                                                ? '+ Add new subcategory'
+                                                : selectedSubcatObj
+                                                    ? selectedSubcatObj.name
+                                                    : 'Select a subcategory'}
+                                    </Text>
+                                    <SvgXml
+                                        xml={SVG_ICON.arrow_Right(COLORS.GRAY_500)}
+                                        width={14}
+                                        height={14}
+                                        style={{ transform: [{ rotate: showSubcatDropdown ? '270deg' : '90deg' }] }}
+                                    />
+                                </TouchableOpacity>
+
+                                {/* Custom Subcategory Text Field */}
+                                {isCustomSubcat && (
+                                    <View style={{ marginBottom: 14 }}>
+                                        <TextInput
+                                            style={styles.input}
+                                            placeholder="e.g. Shirt, Pant, Saree"
+                                            value={customSubcatName}
+                                            onChangeText={(text) => setCustomSubcatName(text)}
+                                        />
+                                    </View>
+                                )}
+
+                                {/* Subcategory Options Menu */}
+                                {showSubcatDropdown && (selectedCatObj || isCustomCat) && (
+                                    <View style={styles.dropdownMenu}>
+                                        <ScrollView nestedScrollEnabled style={{ maxHeight: 180 }}>
+                                            {selectedCatObj && !isCustomCat && subcategories.map((subcat) => (
+                                                <TouchableOpacity
+                                                    key={subcat._id}
+                                                    style={[styles.dropdownItem, !isCustomSubcat && selectedSubcatObj?._id === subcat._id && { backgroundColor: '#EFF6FF' }]}
+                                                    onPress={() => {
+                                                        setSelectedSubcatObj(subcat);
+                                                        setIsCustomSubcat(false);
+                                                        setCustomSubcatName('');
+                                                        setShowSubcatDropdown(false);
+                                                    }}
+                                                >
+                                                    <Text style={{
+                                                        fontSize: 14,
+                                                        fontFamily: !isCustomSubcat && selectedSubcatObj?._id === subcat._id ? FONT_FAMILY_SEMIBOLD : FONT_FAMILY_MEDIUM,
+                                                        color: !isCustomSubcat && selectedSubcatObj?._id === subcat._id ? '#1D4ED8' : COLORS.BLACK,
+                                                    }}>
+                                                        {subcat.name}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            ))}
+
+                                            <TouchableOpacity
+                                                style={[styles.dropdownItem, { backgroundColor: isCustomSubcat ? '#EFF6FF' : '#F8FAFC' }]}
+                                                onPress={() => {
+                                                    setIsCustomSubcat(true);
+                                                    setSelectedSubcatObj({ _id: 'custom', name: '+ Add new subcategory', category: '' });
+                                                    setShowSubcatDropdown(false);
+                                                }}
+                                            >
+                                                <Text style={{
+                                                    fontSize: 14,
+                                                    fontFamily: FONT_FAMILY_SEMIBOLD,
+                                                    color: '#1D4ED8',
+                                                }}>
+                                                    + Add new subcategory
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </ScrollView>
+                                    </View>
+                                )}
+
+                                {/* 3. Price Input */}
+                                <Text style={styles.label}>Price (₹) *</Text>
                                 <TextInput
                                     style={styles.input}
-                                    placeholder="e.g., 20"
+                                    placeholder="e.g. 80"
                                     keyboardType="numeric"
                                     value={price}
-                                    onChangeText={setPrice}
+                                    onChangeText={(text) => setPrice(text.replace(/[^0-9.]/g, ''))}
                                 />
 
                                 <View style={styles.modalFooter}>
@@ -220,10 +483,10 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.GRAY_50,
     },
     subtitle: {
-        fontSize: 14,
-        color: COLORS.GRAY_400,
+        fontSize: 13,
+        color: COLORS.GRAY_500,
         fontFamily: FONT_FAMILY_MEDIUM,
-        marginBottom: 20,
+        marginBottom: 16,
     },
     loadingContainer: {
         flex: 1,
@@ -251,12 +514,26 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontFamily: FONT_FAMILY_SEMIBOLD,
         color: COLORS.BLACK,
+        marginRight: 8,
+    },
+    categoryBadge: {
+        backgroundColor: '#F3E8FF',
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: '#E9D5FF',
+    },
+    categoryBadgeText: {
+        fontSize: 10,
+        fontFamily: FONT_FAMILY_SEMIBOLD,
+        color: '#7E22CE',
     },
     servicePrice: {
         fontSize: 14,
         fontFamily: FONT_FAMILY_EXTRABOLD,
         color: COLORS.PURPLE_600,
-        marginTop: 4,
+        marginTop: 2,
     },
     actions: {
         flexDirection: 'row',
@@ -301,53 +578,88 @@ const styles = StyleSheet.create({
         borderTopRightRadius: 30,
         padding: 24,
         paddingBottom: 40,
+        maxHeight: '85%',
     },
     modalTitle: {
-        fontSize: 20,
+        fontSize: 18,
         fontFamily: FONT_FAMILY_EXTRABOLD,
         color: COLORS.BLACK,
-        marginBottom: 20,
+        marginBottom: 16,
     },
     label: {
-        fontSize: 14,
+        fontSize: 13,
         fontFamily: FONT_FAMILY_SEMIBOLD,
-        color: COLORS.GRAY_600,
-        marginBottom: 8,
+        color: COLORS.GRAY_700,
+        marginBottom: 6,
+    },
+    dropdownBox: {
+        backgroundColor: COLORS.WHITE,
+        borderRadius: 10,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        borderWidth: 1,
+        borderColor: COLORS.GRAY_200,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 14,
+    },
+    dropdownMenu: {
+        backgroundColor: COLORS.WHITE,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: COLORS.GRAY_200,
+        marginTop: -8,
+        marginBottom: 14,
+        elevation: 3,
+        shadowColor: COLORS.BLACK,
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+        overflow: 'hidden',
+    },
+    dropdownItem: {
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: COLORS.GRAY_100,
     },
     input: {
         backgroundColor: COLORS.GRAY_50,
-        borderRadius: 12,
-        padding: 15,
-        marginBottom: 20,
+        borderRadius: 10,
+        padding: 12,
+        marginBottom: 14,
         fontFamily: FONT_FAMILY_MEDIUM,
         fontSize: 14,
         borderWidth: 1,
-        borderColor: COLORS.GRAY_100,
+        borderColor: COLORS.GRAY_200,
     },
     modalFooter: {
         flexDirection: 'row',
         justifyContent: 'space-between',
+        marginTop: 12,
     },
     cancelBtn: {
         flex: 1,
-        paddingVertical: 15,
+        paddingVertical: 14,
         alignItems: 'center',
         marginRight: 10,
     },
     cancelBtnText: {
         fontFamily: FONT_FAMILY_SEMIBOLD,
-        color: COLORS.GRAY_400,
+        color: COLORS.GRAY_500,
     },
     saveBtn: {
         flex: 2,
         backgroundColor: COLORS.PURPLE_600,
-        paddingVertical: 15,
+        paddingVertical: 14,
         borderRadius: 12,
         alignItems: 'center',
     },
     saveBtnText: {
         color: COLORS.WHITE,
         fontFamily: FONT_FAMILY_EXTRABOLD,
+        fontSize: 15,
     },
 });
 

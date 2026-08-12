@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "347586622131",
+    "project_id": "smartdhobi-2712c",
+    "storage_bucket": "smartdhobi-2712c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:347586622131:android:6193285e4e379952c5b6c6",
+        "android_client_info": {
+          "package_name": "com.smartdhobi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBLQvpr5OI1jkeqbcHorQkpmHweQCOAx9A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

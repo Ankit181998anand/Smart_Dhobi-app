@@ -17,12 +17,12 @@ const styles = StyleSheet.create({
         fontSize: 13,
         color: COLORS.DarkGray,
         fontFamily: FONT_FAMILY_SEMIBOLD,
-        marginBottom: 16,
+        marginBottom: 10,
     },
     rowCardContainer: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        marginBottom: 12,
+        marginBottom: 5,
     },
     card: {
         width: '48%',
@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.WHITE,
     },
     headerSection: {
-        marginBottom: 20,
+        marginBottom: 10,
     },
     categorySection: {
         marginTop: 10,
@@ -343,14 +343,18 @@ const styles = StyleSheet.create({
     },
     // Filter Styles
     filterContainer: {
-        backgroundColor: '#F9FAFB',
-        borderRadius: 15,
-        padding: 15,
+        backgroundColor: COLORS.WHITE,
+        borderRadius: 16,
+        padding: 16,
         marginBottom: 20,
         borderWidth: 1,
-        borderColor: '#E5E7EB',
+        borderColor: COLORS.GRAY_200,
+        shadowColor: COLORS.BLACK,
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.06,
+        shadowRadius: 8,
+        elevation: 3,
         zIndex: 1000,
-        elevation: 5,
     },
     filterRow: {
         flexDirection: 'row',
@@ -415,8 +419,9 @@ const styles = StyleSheet.create({
     },
     actionRow: {
         flexDirection: 'row',
-        justifyContent: 'flex-end',
+        justifyContent: 'flex-start',
         alignItems: 'center',
+        gap: 10,
     },
     locationBtn: {
         flexDirection: 'row',
@@ -481,12 +486,12 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: '#E5E7EB',
         width: 120,
-        elevation: 10,
+        elevation: 25,
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.15,
-        shadowRadius: 8,
-        zIndex: 2000,
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.25,
+        shadowRadius: 10,
+        zIndex: 9999,
     },
     dropdownItem: {
         paddingVertical: 12,
@@ -500,7 +505,7 @@ const styles = StyleSheet.create({
         color: '#4B5563',
     },
     bookBtn: {
-        backgroundColor: '#D81B60', 
+        backgroundColor: '#D81B60',
         paddingVertical: 12,
         borderRadius: 12,
         alignItems: 'center',

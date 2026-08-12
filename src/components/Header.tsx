@@ -18,6 +18,7 @@ interface HeaderProps {
   onRightPress?: () => void;
   viewStyle?: ViewStyle;
   isGradientText?: boolean;
+  rightSection?: React.ReactNode;
 }
 
 const Header: React.FC<HeaderProps> = ({
@@ -29,7 +30,8 @@ const Header: React.FC<HeaderProps> = ({
   onLeftPress,
   onRightPress,
   viewStyle,
-  isGradientText = false
+  isGradientText = false,
+  rightSection,
 }) => {
   const gradientColors = ['#8B5CF6', '#EC4899'];
 
@@ -73,7 +75,13 @@ const Header: React.FC<HeaderProps> = ({
         <View style={styles.titleContainer}>
           {renderTitle()}
         </View>
-        {isRightIcon ? renderIcon(rightIconSource, onRightPress) : <View style={styles.placeholder} />}
+        {rightSection ? (
+          rightSection
+        ) : isRightIcon ? (
+          renderIcon(rightIconSource, onRightPress)
+        ) : (
+          <View style={styles.placeholder} />
+        )}
       </View>
       {subtitle ? (
         <Text style={styles.subTitle}>{subtitle}</Text>

@@ -8,7 +8,8 @@ import {
     SafeAreaView,
     ActivityIndicator,
     StatusBar,
-    Alert
+    Alert,
+    Linking
 } from 'react-native';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -37,18 +38,38 @@ const OrderDetailsScreen = () => {
 
     const [isLoading, setIsLoading] = useState(true);
     const [order, setOrder] = useState<Order | null>(null);
+    const [timeline, setTimeline] = useState<any[]>([]);
     const [updatingStatus, setUpdatingStatus] = useState(false);
 
     const fetchOrderDetails = useCallback(async () => {
         try {
             setIsLoading(true);
-            const response = await orderService.getDetails(orderId);
-            setOrder(response.data);
-        } catch (error) {
-            console.error("Fetch order details error:", error);
+            console.log("[ORDER DETAILS] Fetching order details & timeline from API for orderId:", orderId);
+            const [response, timelineRes] = await Promise.all([
+                orderService.getDetails(orderId).catch(err => {
+                    console.log("[ORDER DETAILS API ERROR]", err?.response?.data || err?.message || err);
+                    return null;
+                }),
+                orderService.getTimeline(orderId).catch(err => {
+                    console.log("[ORDER TIMELINE FETCH ERROR]", err?.response?.data || err?.message || err);
+                    return null;
+                })
+            ]);
+
+            console.log("[ORDER DETAILS] API response data:", response?.data);
+            console.log("[ORDER DETAILS] Timeline data:", timelineRes?.data);
+
+            if (response?.data) {
+                setOrder(response.data);
+            }
+            if (timelineRes?.data && Array.isArray(timelineRes.data)) {
+                setTimeline(timelineRes.data);
+            }
+        } catch (error: any) {
+            console.log("[ORDER DETAILS] API Fetch Error:", error?.response?.data || error?.message || error);
             showMessage({
                 message: "Error",
-                description: "Failed to load order details",
+                description: "Failed to load order details from API",
                 type: "danger",
             });
         } finally {
@@ -57,10 +78,12 @@ const OrderDetailsScreen = () => {
     }, [orderId]);
 
     useEffect(() => {
+        console.log("[ORDER DETAILS] Mounted | Order ID:", orderId, "| User Role:", user?.role);
         fetchOrderDetails();
-    }, [fetchOrderDetails]);
+    }, [fetchOrderDetails, user?.role, orderId]);
 
     const handleUpdateStatus = async (newStatus: string) => {
+        console.log("[ORDER DETAILS] Requested status update to:", newStatus, "for order:", orderId);
         if (newStatus === 'cancelled') {
             Alert.alert(
                 "Cancel Order",
@@ -73,17 +96,24 @@ const OrderDetailsScreen = () => {
                         onPress: async () => {
                             try {
                                 setUpdatingStatus(true);
-                                await orderService.updateStatus(orderId, newStatus);
+                                console.log("[ORDER DETAILS] Cancelling orderId:", orderId);
+                                const res = await orderService.updateStatus(orderId, newStatus);
+                                console.log("[ORDER DETAILS] Order cancelled response:", res);
+                                if (res?.data) {
+                                    setOrder(res.data);
+                                }
                                 await fetchOrderDetails();
                                 showMessage({
                                     message: "Cancelled",
                                     description: "Order has been cancelled",
                                     type: "warning",
                                 });
-                            } catch (error) {
+                            } catch (error: any) {
+                                console.error("[ORDER DETAILS] Cancel order error:", error);
+                                const errorMsg = error?.response?.data?.message || "Failed to cancel order";
                                 showMessage({
                                     message: "Error",
-                                    description: "Failed to cancel order",
+                                    description: errorMsg,
                                     type: "danger",
                                 });
                             } finally {
@@ -98,17 +128,24 @@ const OrderDetailsScreen = () => {
 
         try {
             setUpdatingStatus(true);
-            await orderService.updateStatus(orderId, newStatus);
+            console.log("[ORDER DETAILS] Updating status to:", newStatus);
+            const res = await orderService.updateStatus(orderId, newStatus);
+            console.log("[ORDER DETAILS] Status updated response:", res);
+            if (res?.data) {
+                setOrder(res.data);
+            }
             await fetchOrderDetails();
             showMessage({
                 message: "Success",
-                description: `Order status updated to ${newStatus}`,
+                description: `Order status updated to ${newStatus.replace('_', ' ')}`,
                 type: "success",
             });
-        } catch (error) {
+        } catch (error: any) {
+            console.error("[ORDER DETAILS] Update status error:", error?.response?.data || error);
+            const errorMsg = error?.response?.data?.message || "Failed to update status";
             showMessage({
-                message: "Error",
-                description: "Failed to update status",
+                message: "Update Failed",
+                description: errorMsg,
                 type: "danger",
             });
         } finally {
@@ -134,6 +171,7 @@ const OrderDetailsScreen = () => {
     }
 
     const isDhobi = user?.role === 'dhobi';
+    const currentStatus = (order.status || '').toLowerCase().replace('-', '_');
 
     const statusColors: any = {
         'pending': COLORS.AMBER_500,
@@ -141,6 +179,7 @@ const OrderDetailsScreen = () => {
         'in_progress': COLORS.PURPLE_500,
         'ready': COLORS.PURPLE_600,
         'delivered': COLORS.GREEN_500,
+        'completed': COLORS.GREEN_500,
         'cancelled': COLORS.RED,
     };
 
@@ -165,7 +204,7 @@ const OrderDetailsScreen = () => {
                     style={styles.premiumHeader}
                 >
                     <View style={styles.headerContent}>
-                        <View style={[styles.statusBadgeUltra, { backgroundColor: statusColors[order.status] || COLORS.GRAY_400 }]}>
+                        <View style={[styles.statusBadgeUltra, { backgroundColor: statusColors[currentStatus] || COLORS.GRAY_400 }]}>
                             <Text style={styles.statusTextUltra}>{order.status?.toUpperCase()}</Text>
                         </View>
                         <Text style={styles.orderIdHeader}>{order.orderId}</Text>
@@ -179,29 +218,92 @@ const OrderDetailsScreen = () => {
                 </LinearGradient>
 
                 <View style={styles.contentOverlay}>
-                    {/* Customer Card */}
-                    <View style={styles.premiumCard}>
-                        <View style={styles.cardHeaderRow}>
-                            <Text style={styles.cardTitlePremium}>{isDhobi ? 'Customer Info' : 'Partner Info'}</Text>
-                            <TouchableOpacity style={styles.iconCircle}>
-                                <SvgXml xml={SVG_ICON.Call_Icon(COLORS.PURPLE_600)} width={16} height={16} />
-                            </TouchableOpacity>
-                        </View>
-                        <View style={styles.userSection}>
-                            <LinearGradient
-                                colors={[COLORS.PURPLE_100, COLORS.PURPLE_50]}
-                                style={styles.avatarLarge}
-                            >
-                                <Text style={styles.avatarTextLarge}>
-                                    {(isDhobi ? (order.userId as any)?.name : (order.providerId as any)?.name || 'V')?.charAt(0)}
-                                </Text>
-                            </LinearGradient>
-                            <View style={styles.userDetails}>
-                                <Text style={styles.nameHeader}>{isDhobi ? (order.userId as any)?.name : (order.providerId as any)?.name || 'Smart Dhobi Partner'}</Text>
-                                <Text style={styles.phoneHeader}>{isDhobi ? (order.userId as any)?.mobile : (order.providerId as any)?.mobile || 'Service Partner'}</Text>
+                    {/* Customer / Partner Card */}
+                    {(() => {
+                        const rawUser = order.userId as any;
+                        const rawProvider = order.providerId as any;
+
+                        const personName = isDhobi
+                            ? (typeof rawUser === 'object' && rawUser?.name) || (order as any).customerName || (order as any).userName || (order as any).name || 'Customer'
+                            : (typeof rawProvider === 'object' && rawProvider?.name) || (order as any).providerName || 'Smart Dhobi Partner';
+
+                        const personMobile = isDhobi
+                            ? (typeof rawUser === 'object' && rawUser?.mobile) || (order as any).customerMobile || (order as any).phone || (order as any).mobile || ''
+                            : (typeof rawProvider === 'object' && rawProvider?.mobile) || (order as any).providerMobile || '';
+
+                        const personEmail = isDhobi
+                            ? (typeof rawUser === 'object' && rawUser?.email) || (order as any).customerEmail || ''
+                            : (typeof rawProvider === 'object' && rawProvider?.email) || (order as any).providerEmail || '';
+
+                        return (
+                            <View style={styles.premiumCard}>
+                                <View style={styles.cardHeaderRow}>
+                                    <Text style={styles.cardTitlePremium}>{isDhobi ? 'Customer Info' : 'Partner Info'}</Text>
+                                    {personMobile ? (
+                                        <TouchableOpacity
+                                            style={styles.iconCircle}
+                                            onPress={() => Linking.openURL(`tel:${personMobile}`)}
+                                        >
+                                            <SvgXml xml={SVG_ICON.Call_Icon(COLORS.PURPLE_600)} width={16} height={16} />
+                                        </TouchableOpacity>
+                                    ) : null}
+                                </View>
+                                <View style={styles.userSection}>
+                                    <LinearGradient
+                                        colors={[COLORS.PURPLE_100, COLORS.PURPLE_50]}
+                                        style={styles.avatarLarge}
+                                    >
+                                        <Text style={styles.avatarTextLarge}>
+                                            {(personName || 'C')?.charAt(0).toUpperCase()}
+                                        </Text>
+                                    </LinearGradient>
+                                    <View style={styles.userDetails}>
+                                        <Text style={styles.nameHeader}>{personName}</Text>
+
+                                        {personMobile ? (
+                                            <TouchableOpacity
+                                                style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}
+                                                onPress={() => Linking.openURL(`tel:${personMobile}`)}
+                                            >
+                                                <SvgXml xml={SVG_ICON.Call_Icon(COLORS.GRAY_500)} width={13} height={13} />
+                                                <Text style={[styles.phoneHeader, { marginLeft: 6 }]}>{personMobile}</Text>
+                                            </TouchableOpacity>
+                                        ) : null}
+
+                                        {personEmail ? (
+                                            <TouchableOpacity
+                                                style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}
+                                                onPress={() => Linking.openURL(`mailto:${personEmail}`)}
+                                            >
+                                                <SvgXml xml={SVG_ICON.mail_Icon(COLORS.GRAY_500)} width={13} height={13} />
+                                                <Text style={[styles.phoneHeader, { marginLeft: 6, color: COLORS.PURPLE_600 }]} numberOfLines={1}>
+                                                    {personEmail}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        ) : null}
+
+                                        {isDhobi && order.pickupAddress ? (
+                                            <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: 4 }}>
+                                                <SvgXml xml={SVG_ICON.Location_Icon(COLORS.GRAY_500)} width={13} height={13} style={{ marginTop: 2 }} />
+                                                <Text style={[styles.phoneHeader, { marginLeft: 6, flex: 1, color: COLORS.GRAY_600 }]} numberOfLines={2}>
+                                                    {order.pickupAddress}
+                                                </Text>
+                                            </View>
+                                        ) : null}
+
+                                        {!isDhobi && (typeof rawProvider === 'object' && rawProvider?.address) ? (
+                                            <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginTop: 4 }}>
+                                                <SvgXml xml={SVG_ICON.Location_Icon(COLORS.GRAY_500)} width={13} height={13} style={{ marginTop: 2 }} />
+                                                <Text style={[styles.phoneHeader, { marginLeft: 6, flex: 1 }]} numberOfLines={2}>
+                                                    {rawProvider.address}
+                                                </Text>
+                                            </View>
+                                        ) : null}
+                                    </View>
+                                </View>
                             </View>
-                        </View>
-                    </View>
+                        );
+                    })()}
 
                     {/* Order Items Card */}
                     <View style={styles.premiumCard}>
@@ -228,6 +330,40 @@ const OrderDetailsScreen = () => {
                             <Text style={styles.totalLabelPremium}>Total Amount</Text>
                             <Text style={styles.totalValuePremium}>₹{order.amount}</Text>
                         </LinearGradient>
+                    </View>
+
+                    {/* Payment Details Card */}
+                    <View style={styles.premiumCard}>
+                        <View style={styles.cardHeaderRow}>
+                            <Text style={styles.cardTitlePremium}>Payment Details</Text>
+                            <View style={[
+                                styles.statusBadgeUltra,
+                                {
+                                    backgroundColor: (order.paymentStatus === 'completed' || order.paymentStatus === 'paid')
+                                        ? COLORS.GREEN_600
+                                        : COLORS.AMBER_500,
+                                    marginBottom: 0
+                                }
+                            ]}>
+                                <Text style={styles.statusTextUltra}>
+                                    {(order.paymentStatus || 'PENDING').toUpperCase()}
+                                </Text>
+                            </View>
+                        </View>
+
+                        <View style={styles.premiumItemRow}>
+                            <Text style={styles.detailLabel}>Total Paid / Due</Text>
+                            <Text style={[styles.premiumItemPrice, { color: COLORS.PURPLE_600, fontSize: 18 }]}>₹{order.amount}</Text>
+                        </View>
+
+                        {order.razorpayOrderId ? (
+                            <View style={[styles.premiumItemRow, { borderBottomWidth: 0, paddingBottom: 0 }]}>
+                                <Text style={styles.detailLabel}>Razorpay Ref ID</Text>
+                                <Text style={[styles.premiumItemName, { fontSize: 12, color: COLORS.GRAY_600, fontFamily: FONT_FAMILY_SEMIBOLD }]}>
+                                    {order.razorpayOrderId}
+                                </Text>
+                            </View>
+                        ) : null}
                     </View>
 
                     {/* Locations Card */}
@@ -258,93 +394,390 @@ const OrderDetailsScreen = () => {
                         </View>
                     </View>
 
-                    {/* Dhobi Actions */}
-                    {isDhobi && order.status !== 'Completed' && (
-                        <View style={styles.actionSectionPremium}>
-                            <Text style={styles.cardTitlePremium}>Update Status</Text>
-                            <View style={styles.actionButtons}>
-                                {order.status === 'pending' && (
-                                    <TouchableOpacity
-                                        style={[styles.primaryActionBtn, { backgroundColor: COLORS.BLUE_600 }]}
-                                        onPress={() => handleUpdateStatus('accepted')}
-                                        disabled={updatingStatus}
-                                    >
-                                        <LinearGradient
-                                            colors={['#3B82F6', '#2563EB']}
-                                            style={styles.actionGradient}
-                                        >
-                                            {updatingStatus ? <ActivityIndicator color={COLORS.WHITE} /> : <Text style={styles.actionButtonText}>Accept Order</Text>}
-                                        </LinearGradient>
-                                    </TouchableOpacity>
-                                )}
-                                {order.status === 'accepted' && (
-                                    <TouchableOpacity
-                                        style={styles.primaryActionBtn}
-                                        onPress={() => handleUpdateStatus('in_progress')}
-                                        disabled={updatingStatus}
-                                    >
-                                        <LinearGradient
-                                            colors={['#8B5CF6', '#7C3AED']}
-                                            style={styles.actionGradient}
-                                        >
-                                            <Text style={styles.actionButtonText}>Start Washing (In Progress)</Text>
-                                        </LinearGradient>
-                                    </TouchableOpacity>
-                                )}
-                                {order.status === 'in_progress' && (
-                                    <TouchableOpacity
-                                        style={styles.primaryActionBtn}
-                                        onPress={() => handleUpdateStatus('ready')}
-                                        disabled={updatingStatus}
-                                    >
-                                        <LinearGradient
-                                            colors={['#A855F7', '#9333EA']}
-                                            style={styles.actionGradient}
-                                        >
-                                            <Text style={styles.actionButtonText}>Mark as Ready</Text>
-                                        </LinearGradient>
-                                    </TouchableOpacity>
-                                )}
-                                {order.status === 'ready' && (
-                                    <TouchableOpacity
-                                        style={styles.primaryActionBtn}
-                                        onPress={() => handleUpdateStatus('delivered')}
-                                        disabled={updatingStatus}
-                                    >
-                                        <LinearGradient
-                                            colors={['#10B981', '#059669']}
-                                            style={styles.actionGradient}
-                                        >
-                                            <Text style={styles.actionButtonText}>Mark as Delivered</Text>
-                                        </LinearGradient>
-                                    </TouchableOpacity>
-                                )}
+                    {/* Rider Status Card (Only If Real Riders Assigned) */}
+                    {(() => {
+                        const hasPickupRider = !!(
+                            order.pickupRider &&
+                            order.pickupRider.riderId != null &&
+                            order.pickupRider.status !== 'unassigned'
+                        );
 
-                                {/* Cancel Option */}
-                                {['pending', 'accepted', 'in_progress'].includes(order.status) && (
-                                    <TouchableOpacity
-                                        style={styles.cancelActionBtn}
-                                        onPress={() => handleUpdateStatus('cancelled')}
-                                        disabled={updatingStatus}
-                                    >
-                                        <Text style={styles.cancelActionText}>Cancel Order</Text>
-                                    </TouchableOpacity>
-                                )}
+                        const hasDeliveryRider = !!(
+                            order.deliveryRider &&
+                            order.deliveryRider.riderId != null &&
+                            order.deliveryRider.status !== 'unassigned'
+                        );
 
-                                {order.status === 'delivered' && (
-                                    <View style={styles.successBannerPremium}>
-                                        <SvgXml xml={SVG_ICON.Check_Circle(COLORS.GREEN_600)} width={24} height={24} />
-                                        <Text style={styles.successBannerText}>Order Completed Successfully</Text>
+                        if (!hasPickupRider && !hasDeliveryRider) return null;
+
+                        return (
+                            <View style={styles.premiumCard}>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                                    <Text style={styles.cardTitlePremium}>Rider & Dispatch Details</Text>
+                                    <View style={{ backgroundColor: '#F3E8FF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 }}>
+                                        <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_EXTRABOLD, color: COLORS.PURPLE_600 }}>DISPATCH LIVE</Text>
                                     </View>
-                                )}
+                                </View>
 
-                                {order.status === 'cancelled' && (
-                                    <View style={styles.errorBannerPremium}>
-                                        <SvgXml xml={SVG_ICON.Cancel_Icon(COLORS.RED_600)} width={24} height={24} />
-                                        <Text style={styles.errorBannerText}>Order has been Cancelled</Text>
+                                {/* Pickup Rider Info */}
+                                {hasPickupRider ? (
+                                    <View style={{
+                                        backgroundColor: '#FAF5FF',
+                                        borderRadius: 16,
+                                        borderWidth: 1,
+                                        borderColor: '#E9D5FF',
+                                        padding: 14,
+                                        marginBottom: hasDeliveryRider ? 14 : 0
+                                    }}>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#E9D5FF', justifyContent: 'center', alignItems: 'center', marginRight: 8 }}>
+                                                    <SvgXml xml={SVG_ICON.Check_Circle(COLORS.PURPLE_600)} width={16} height={16} />
+                                                </View>
+                                                <Text style={{ fontSize: 14, fontFamily: FONT_FAMILY_EXTRABOLD, color: COLORS.PURPLE_800 }}>Pickup Partner</Text>
+                                            </View>
+                                            <View style={{ backgroundColor: COLORS.PURPLE_600, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                                                <Text style={{ fontSize: 10, color: COLORS.WHITE, fontFamily: FONT_FAMILY_EXTRABOLD, letterSpacing: 0.5 }}>
+                                                    {(order.pickupRider!.status || 'Assigned').toUpperCase()}
+                                                </Text>
+                                            </View>
+                                        </View>
+
+                                        {/* Rider Contact if available */}
+                                        {typeof order.pickupRider!.riderId === 'object' && (order.pickupRider!.riderId as any)?.name ? (
+                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: COLORS.WHITE, padding: 10, borderRadius: 10, marginBottom: 10 }}>
+                                                <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_800 }}>
+                                                    {(order.pickupRider!.riderId as any).name}
+                                                </Text>
+                                                {(order.pickupRider!.riderId as any)?.mobile ? (
+                                                    <TouchableOpacity
+                                                        style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#F3E8FF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
+                                                        onPress={() => Linking.openURL(`tel:${(order.pickupRider!.riderId as any).mobile}`)}
+                                                    >
+                                                        <SvgXml xml={SVG_ICON.Call_Icon(COLORS.PURPLE_600)} width={12} height={12} />
+                                                        <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.PURPLE_600, marginLeft: 4 }}>Call Rider</Text>
+                                                    </TouchableOpacity>
+                                                ) : null}
+                                            </View>
+                                        ) : null}
+
+                                        {/* Timestamps List */}
+                                        <View style={{ gap: 8, paddingLeft: 4 }}>
+                                            {order.pickupRider!.assignedAt ? (
+                                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.PURPLE_600, marginRight: 8 }} />
+                                                    <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_600, width: 110 }}>Assigned</Text>
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_900 }}>{moment(order.pickupRider!.assignedAt).format('DD MMM YYYY, hh:mm A')}</Text>
+                                                </View>
+                                            ) : null}
+
+                                            {order.pickupRider!.pickedUpAt ? (
+                                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.PURPLE_600, marginRight: 8 }} />
+                                                    <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_600, width: 110 }}>Picked Up</Text>
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_900 }}>{moment(order.pickupRider!.pickedUpAt).format('DD MMM YYYY, hh:mm A')}</Text>
+                                                </View>
+                                            ) : null}
+
+                                            {order.pickupRider!.droppedAt ? (
+                                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.PURPLE_600, marginRight: 8 }} />
+                                                    <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_600, width: 110 }}>Dropped at Dhobi</Text>
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_900 }}>{moment(order.pickupRider!.droppedAt).format('DD MMM YYYY, hh:mm A')}</Text>
+                                                </View>
+                                            ) : null}
+                                        </View>
                                     </View>
-                                )}
+                                ) : null}
+
+                                {/* Delivery Rider Info */}
+                                {hasDeliveryRider ? (
+                                    <View style={{
+                                        backgroundColor: '#F0FDF4',
+                                        borderRadius: 16,
+                                        borderWidth: 1,
+                                        borderColor: '#BBF7D0',
+                                        padding: 14
+                                    }}>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#DCFCE7', justifyContent: 'center', alignItems: 'center', marginRight: 8 }}>
+                                                    <SvgXml xml={SVG_ICON.Check_Circle(COLORS.GREEN_600)} width={16} height={16} />
+                                                </View>
+                                                <Text style={{ fontSize: 14, fontFamily: FONT_FAMILY_EXTRABOLD, color: COLORS.GREEN_900 }}>Delivery Partner</Text>
+                                            </View>
+                                            <View style={{ backgroundColor: COLORS.GREEN_600, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                                                <Text style={{ fontSize: 10, color: COLORS.WHITE, fontFamily: FONT_FAMILY_EXTRABOLD, letterSpacing: 0.5 }}>
+                                                    {(order.deliveryRider!.status || 'Assigned').toUpperCase()}
+                                                </Text>
+                                            </View>
+                                        </View>
+
+                                        {/* Rider Contact if available */}
+                                        {typeof order.deliveryRider!.riderId === 'object' && (order.deliveryRider!.riderId as any)?.name ? (
+                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: COLORS.WHITE, padding: 10, borderRadius: 10, marginBottom: 10 }}>
+                                                <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_800 }}>
+                                                    {(order.deliveryRider!.riderId as any).name}
+                                                </Text>
+                                                {(order.deliveryRider!.riderId as any)?.mobile ? (
+                                                    <TouchableOpacity
+                                                        style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#DCFCE7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
+                                                        onPress={() => Linking.openURL(`tel:${(order.deliveryRider!.riderId as any).mobile}`)}
+                                                    >
+                                                        <SvgXml xml={SVG_ICON.Call_Icon(COLORS.GREEN_600)} width={12} height={12} />
+                                                        <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GREEN_700, marginLeft: 4 }}>Call Rider</Text>
+                                                    </TouchableOpacity>
+                                                ) : null}
+                                            </View>
+                                        ) : null}
+
+                                        {/* Response Status if present */}
+                                        {order.deliveryRider!.response ? (
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, paddingLeft: 4 }}>
+                                                <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GREEN_700, backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                                                    Response: {order.deliveryRider!.response.toUpperCase()}
+                                                </Text>
+                                            </View>
+                                        ) : null}
+
+                                        {/* Timestamps List */}
+                                        <View style={{ gap: 8, paddingLeft: 4 }}>
+                                            {order.deliveryRider!.assignedAt ? (
+                                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.GREEN_600, marginRight: 8 }} />
+                                                    <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_600, width: 110 }}>Assigned</Text>
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_900 }}>{moment(order.deliveryRider!.assignedAt).format('DD MMM YYYY, hh:mm A')}</Text>
+                                                </View>
+                                            ) : null}
+
+                                            {order.deliveryRider!.respondedAt ? (
+                                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.GREEN_600, marginRight: 8 }} />
+                                                    <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_600, width: 110 }}>Responded</Text>
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_900 }}>{moment(order.deliveryRider!.respondedAt).format('DD MMM YYYY, hh:mm A')}</Text>
+                                                </View>
+                                            ) : null}
+
+                                            {order.deliveryRider!.pickedUpAt ? (
+                                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.GREEN_600, marginRight: 8 }} />
+                                                    <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_600, width: 110 }}>Picked Up</Text>
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_900 }}>{moment(order.deliveryRider!.pickedUpAt).format('DD MMM YYYY, hh:mm A')}</Text>
+                                                </View>
+                                            ) : null}
+
+                                            {order.deliveryRider!.deliveredAt ? (
+                                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.GREEN_600, marginRight: 8 }} />
+                                                    <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GREEN_700, width: 110 }}>Delivered</Text>
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_EXTRABOLD, color: COLORS.GREEN_700 }}>{moment(order.deliveryRider!.deliveredAt).format('DD MMM YYYY, hh:mm A')}</Text>
+                                                </View>
+                                            ) : null}
+                                        </View>
+                                    </View>
+                                ) : null}
                             </View>
+                        );
+                    })()}
+
+                    {/* Order Activity Timeline Card */}
+                    {timeline && timeline.length > 0 ? (
+                        <View style={styles.premiumCard}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                                <Text style={styles.cardTitlePremium}>Order Activity Timeline</Text>
+                                <View style={{ backgroundColor: COLORS.PURPLE_50, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.PURPLE_600 }}>
+                                        {timeline.length} Updates
+                                    </Text>
+                                </View>
+                            </View>
+
+                            <View style={{ paddingLeft: 4 }}>
+                                {[...timeline].reverse().map((item: any, index: number, arr: any[]) => {
+                                    const isLast = index === arr.length - 1;
+
+                                    const roleColor =
+                                        item.role === 'user' ? COLORS.BLUE_600 :
+                                            item.role === 'dhobi' ? COLORS.PURPLE_600 :
+                                                item.role === 'rider' ? COLORS.AMBER_600 :
+                                                    COLORS.GREEN_600;
+
+                                    const roleBg =
+                                        item.role === 'user' ? '#EFF6FF' :
+                                            item.role === 'dhobi' ? '#FAF5FF' :
+                                                item.role === 'rider' ? '#FFFBEB' :
+                                                    '#F0FDF4';
+
+                                    const roleLabel =
+                                        item.role === 'user' ? 'Customer' :
+                                            item.role === 'dhobi' ? 'Dhobi' :
+                                                item.role === 'rider' ? 'Rider' :
+                                                    'Admin';
+
+                                    return (
+                                        <View key={index} style={{ flexDirection: 'row', marginBottom: isLast ? 0 : 16, position: 'relative' }}>
+                                            {/* Vertical Line */}
+                                            {!isLast && (
+                                                <View
+                                                    style={{
+                                                        position: 'absolute',
+                                                        left: 11,
+                                                        top: 24,
+                                                        bottom: -16,
+                                                        width: 2,
+                                                        backgroundColor: COLORS.GRAY_200,
+                                                        zIndex: 0,
+                                                    }}
+                                                />
+                                            )}
+
+                                            {/* Node Circle */}
+                                            <View
+                                                style={{
+                                                    width: 24,
+                                                    height: 24,
+                                                    borderRadius: 12,
+                                                    backgroundColor: roleBg,
+                                                    borderWidth: 2,
+                                                    borderColor: roleColor,
+                                                    justifyContent: 'center',
+                                                    alignItems: 'center',
+                                                    marginRight: 12,
+                                                    zIndex: 1,
+                                                }}
+                                            >
+                                                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: roleColor }} />
+                                            </View>
+
+                                            {/* Content Block */}
+                                            <View style={{ flex: 1, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                                                    <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.BLACK, flex: 1, marginRight: 8 }}>
+                                                        {item.action}
+                                                    </Text>
+                                                    <View style={{ backgroundColor: roleBg, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, borderWidth: 1, borderColor: roleColor + '30' }}>
+                                                        <Text style={{ fontSize: 10, fontFamily: FONT_FAMILY_SEMIBOLD, color: roleColor }}>
+                                                            {roleLabel}
+                                                        </Text>
+                                                    </View>
+                                                </View>
+
+                                                {item.userName ? (
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_600, marginBottom: 2 }}>
+                                                        By: <Text style={{ fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_800 }}>{item.userName}</Text>
+                                                    </Text>
+                                                ) : null}
+
+                                                {item.remarks ? (
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_500, fontStyle: 'italic', marginBottom: 4 }}>
+                                                        "{item.remarks}"
+                                                    </Text>
+                                                ) : null}
+
+                                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                                                    <Text style={{ fontSize: 10, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_500 }}>
+                                                        {moment(item.timestamp).format('DD MMM YYYY, hh:mm A')}
+                                                    </Text>
+                                                    {item.newStatus ? (
+                                                        <View style={{ backgroundColor: COLORS.GRAY_200, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                                                            <Text style={{ fontSize: 9, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_700 }}>
+                                                                STATUS: {item.newStatus.toUpperCase()}
+                                                            </Text>
+                                                        </View>
+                                                    ) : null}
+                                                </View>
+                                            </View>
+                                        </View>
+                                    );
+                                })}
+                            </View>
+                        </View>
+                    ) : null}
+
+                    {/* Dhobi Actions */}
+                    {isDhobi && (
+                        <View style={styles.actionSectionPremium}>
+                            {!['ready', 'completed', 'delivered', 'cancelled'].includes(currentStatus) && (
+                                <>
+                                    <Text style={styles.cardTitlePremium}>Update Status</Text>
+                                    <View style={styles.actionButtons}>
+                                        {currentStatus === 'pending' && (
+                                            <TouchableOpacity
+                                                style={[styles.primaryActionBtn, { backgroundColor: COLORS.BLUE_600 }]}
+                                                onPress={() => handleUpdateStatus('accepted')}
+                                                disabled={updatingStatus}
+                                            >
+                                                <LinearGradient
+                                                    colors={['#3B82F6', '#2563EB']}
+                                                    style={styles.actionGradient}
+                                                >
+                                                    {updatingStatus ? <ActivityIndicator color={COLORS.WHITE} /> : <Text style={styles.actionButtonText}>Accept Order</Text>}
+                                                </LinearGradient>
+                                            </TouchableOpacity>
+                                        )}
+                                        {currentStatus === 'accepted' && (
+                                            <TouchableOpacity
+                                                style={styles.primaryActionBtn}
+                                                onPress={() => handleUpdateStatus('in_progress')}
+                                                disabled={updatingStatus}
+                                            >
+                                                <LinearGradient
+                                                    colors={['#8B5CF6', '#7C3AED']}
+                                                    style={styles.actionGradient}
+                                                >
+                                                    {updatingStatus ? <ActivityIndicator color={COLORS.WHITE} /> : <Text style={styles.actionButtonText}>Start Washing (In Progress)</Text>}
+                                                </LinearGradient>
+                                            </TouchableOpacity>
+                                        )}
+                                        {currentStatus === 'in_progress' && (
+                                            <TouchableOpacity
+                                                style={styles.primaryActionBtn}
+                                                onPress={() => handleUpdateStatus('ready')}
+                                                disabled={updatingStatus}
+                                            >
+                                                <LinearGradient
+                                                    colors={['#A855F7', '#9333EA']}
+                                                    style={styles.actionGradient}
+                                                >
+                                                    {updatingStatus ? <ActivityIndicator color={COLORS.WHITE} /> : <Text style={styles.actionButtonText}>Mark as Ready</Text>}
+                                                </LinearGradient>
+                                            </TouchableOpacity>
+                                        )}
+
+                                        {/* Cancel Option */}
+                                        {['pending', 'accepted', 'in_progress'].includes(currentStatus) && (
+                                            <TouchableOpacity
+                                                style={styles.cancelActionBtn}
+                                                onPress={() => handleUpdateStatus('cancelled')}
+                                                disabled={updatingStatus}
+                                            >
+                                                <Text style={styles.cancelActionText}>Cancel Order</Text>
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
+                                </>
+                            )}
+
+                            {currentStatus === 'ready' && (
+                                <View style={[styles.successBannerPremium, { backgroundColor: '#F3E8FF' }]}>
+                                    <SvgXml xml={SVG_ICON.Check_Circle(COLORS.PURPLE_600)} width={24} height={24} />
+                                    <Text style={[styles.successBannerText, { color: COLORS.PURPLE_700 }]}>Order Marked as Ready for Delivery</Text>
+                                </View>
+                            )}
+
+                            {['completed', 'delivered'].includes(currentStatus) && (
+                                <View style={styles.successBannerPremium}>
+                                    <SvgXml xml={SVG_ICON.Check_Circle(COLORS.GREEN_600)} width={24} height={24} />
+                                    <Text style={styles.successBannerText}>Order Completed Successfully</Text>
+                                </View>
+                            )}
+
+                            {currentStatus === 'cancelled' && (
+                                <View style={styles.errorBannerPremium}>
+                                    <SvgXml xml={SVG_ICON.Cancel_Icon(COLORS.RED_600)} width={24} height={24} />
+                                    <Text style={styles.errorBannerText}>Order has been Cancelled</Text>
+                                </View>
+                            )}
                         </View>
                     )}
                 </View>
@@ -366,6 +799,11 @@ const styles = StyleSheet.create({
     loadingText: {
         marginTop: 10,
         fontFamily: FONT_FAMILY_MEDIUM,
+        color: COLORS.GRAY_600,
+    },
+    detailLabel: {
+        fontSize: 14,
+        fontFamily: FONT_FAMILY_SEMIBOLD,
         color: COLORS.GRAY_600,
     },
     premiumHeader: {

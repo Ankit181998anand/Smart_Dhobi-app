@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     View,
     Text,
@@ -29,6 +29,7 @@ import InputField from '../../../components/InputField';
 import { Modal } from 'react-native';
 import moment from 'moment';
 import { showMessage } from 'react-native-flash-message';
+import { addressRegex } from '../../../utils/validationSchema';
 
 type CheckoutRouteProp = RouteProp<RootStackParamList, 'Checkout'>;
 
@@ -48,12 +49,48 @@ const CheckoutScreen = () => {
     const [isPlacingOrder, setIsPlacingOrder] = useState(false);
     const [pickupAddress, setPickupAddress] = useState(user?.serviceAreas || '');
     const [deliveryAddress, setDeliveryAddress] = useState(user?.serviceAreas || '');
-    const [pickupCoords, setPickupCoords] = useState<number[] | null>(null);
-    const [deliveryCoords, setDeliveryCoords] = useState<number[] | null>(null);
+    const [pickupCoords, setPickupCoords] = useState<number[] | null>(
+        user?.location?.coordinates && Array.isArray(user.location.coordinates) && user.location.coordinates.length === 2
+            ? user.location.coordinates
+            : null
+    );
+    const [deliveryCoords, setDeliveryCoords] = useState<number[] | null>(
+        user?.location?.coordinates && Array.isArray(user.location.coordinates) && user.location.coordinates.length === 2
+            ? user.location.coordinates
+            : null
+    );
     const [selectedPickupSlot, setSelectedPickupSlot] = useState<string | null>(null);
     const [selectedDeliverySlot, setSelectedDeliverySlot] = useState<string | null>(null);
     const [loadingLocation, setLoadingLocation] = useState<'pickup' | 'delivery' | null>(null);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState<'online' | 'cod'>('online');
+
+    // Ensure coordinates are initialized on mount if pre-fetched address exists or location is available
+    useEffect(() => {
+        const initCoordinates = async () => {
+            const userCoords = user?.location?.coordinates;
+            const validUserCoords = userCoords && Array.isArray(userCoords) && userCoords.length === 2
+                ? userCoords
+                : null;
+
+            if (validUserCoords) {
+                setPickupCoords(prev => prev || validUserCoords);
+                setDeliveryCoords(prev => prev || validUserCoords);
+            } else {
+                try {
+                    const result = await requestAndFetchLocation();
+                    if (result.coords) {
+                        const fetchedCoords = [result.coords.longitude, result.coords.latitude];
+                        setPickupCoords(prev => prev || fetchedCoords);
+                        setDeliveryCoords(prev => prev || fetchedCoords);
+                    }
+                } catch (error) {
+                    console.log("[CHECKOUT] Mount location fetch error:", error);
+                }
+            }
+        };
+        initCoordinates();
+    }, [user?.location?.coordinates]);
 
     const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
     const total = subtotal;
@@ -87,8 +124,27 @@ const CheckoutScreen = () => {
             Alert.alert("Error", "Please provide both pickup and delivery addresses.");
             return;
         }
+        if (!addressRegex.test(pickupAddress) || !addressRegex.test(deliveryAddress)) {
+            Alert.alert("Error", "Addresses contain invalid characters. No dots or special symbols allowed.");
+            return;
+        }
         if (!selectedPickupSlot || !selectedDeliverySlot) {
             Alert.alert("Error", "Please select preferred time slots.");
+            return;
+        }
+
+        // Resolve effective coordinates (pickup & delivery)
+        let finalPickupCoords = pickupCoords || (user?.location?.coordinates && Array.isArray(user.location.coordinates) && user.location.coordinates.length === 2 ? user.location.coordinates : null);
+        let finalDeliveryCoords = deliveryCoords || (user?.location?.coordinates && Array.isArray(user.location.coordinates) && user.location.coordinates.length === 2 ? user.location.coordinates : null);
+
+        // Strict Check: Block order placement if coordinates are missing and trigger warning toast
+        if (!finalPickupCoords || finalPickupCoords.length !== 2 || !finalDeliveryCoords || finalDeliveryCoords.length !== 2) {
+            showMessage({
+                message: "Location Coordinates Required",
+                description: "Please tap 'Use current' location to set your address coordinates before placing the order.",
+                type: "warning",
+                icon: "warning"
+            });
             return;
         }
 
@@ -114,17 +170,33 @@ const CheckoutScreen = () => {
                 pickupTime: selectedPickupSlot ? formatTime(selectedPickupSlot) : new Date().toISOString(),
                 deliveryTime: selectedDeliverySlot ? formatTime(selectedDeliverySlot) : new Date().toISOString(),
                 amount: total.toString(),
+                paymentMethod: paymentMethod, // "online" or "cod"
                 status: 'pending',
                 paymentStatus: 'pending',
-                pickupLocation: pickupCoords ? { type: 'Point', coordinates: pickupCoords } : undefined,
-                deliveryLocation: deliveryCoords ? { type: 'Point', coordinates: deliveryCoords } : undefined,
+                pickupLocation: {
+                    type: 'Point',
+                    coordinates: finalPickupCoords
+                },
+                deliveryLocation: {
+                    type: 'Point',
+                    coordinates: finalDeliveryCoords
+                },
             };
+
+            console.log("[CHECKOUT] Order Payload:", JSON.stringify(orderPayload, null, 2));
 
             const createResponse = await orderService.create(orderPayload);
             if (!createResponse.success) throw new Error(createResponse.message);
 
             const platformOrderId = createResponse.data.orderId;
 
+            // Handle COD Order
+            if (paymentMethod === 'cod') {
+                setShowSuccessModal(true);
+                return;
+            }
+
+            // Handle Online Payment (Razorpay)
             showMessage({
                 message: createResponse.message || "Order Created Successfully",
                 description: "Initializing payment...",
@@ -240,7 +312,7 @@ const CheckoutScreen = () => {
                             label=""
                             placeholder="Enter pickup address..."
                             value={pickupAddress}
-                            onChangeText={setPickupAddress}
+                            onChangeText={(text) => setPickupAddress(text.replace(/[^a-zA-Z0-9\s,\-]/g, ''))}
                             multiline
                             containerStyle={styles.addressInput}
                             loading={loadingLocation === 'pickup'}
@@ -260,7 +332,7 @@ const CheckoutScreen = () => {
                             label=""
                             placeholder="Enter delivery address..."
                             value={deliveryAddress}
-                            onChangeText={setDeliveryAddress}
+                            onChangeText={(text) => setDeliveryAddress(text.replace(/[^a-zA-Z0-9\s,\-]/g, ''))}
                             multiline
                             containerStyle={styles.addressInput}
                             loading={loadingLocation === 'delivery'}
@@ -273,6 +345,48 @@ const CheckoutScreen = () => {
 
                     <Text style={[styles.subSectionTitle, { marginTop: 15 }]}>PREFERRED DELIVERY ADDRESS TIME <Text style={{ color: COLORS.RED_600 }}>*</Text></Text>
                     {renderTimeSlots(selectedDeliverySlot, setSelectedDeliverySlot)}
+                </View>
+
+                {/* Payment Method Section */}
+                <View style={[styles.section, { borderRadius: 15, marginHorizontal: 15 }]}>
+                    <Text style={styles.sectionTitle}>Select Payment Method</Text>
+
+                    <TouchableOpacity
+                        style={[
+                            styles.paymentOptionCard,
+                            paymentMethod === 'online' && styles.paymentOptionActive
+                        ]}
+                        onPress={() => setPaymentMethod('online')}
+                    >
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <View style={[styles.radioCircle, paymentMethod === 'online' && styles.radioCircleActive]}>
+                                {paymentMethod === 'online' && <View style={styles.radioDot} />}
+                            </View>
+                            <View style={{ marginLeft: 12 }}>
+                                <Text style={styles.paymentOptionTitle}>Online Payment (Razorpay)</Text>
+                                <Text style={styles.paymentOptionSub}>Pay securely via UPI, Cards, NetBanking</Text>
+                            </View>
+                        </View>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[
+                            styles.paymentOptionCard,
+                            paymentMethod === 'cod' && styles.paymentOptionActive,
+                            { marginTop: 10 }
+                        ]}
+                        onPress={() => setPaymentMethod('cod')}
+                    >
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <View style={[styles.radioCircle, paymentMethod === 'cod' && styles.radioCircleActive]}>
+                                {paymentMethod === 'cod' && <View style={styles.radioDot} />}
+                            </View>
+                            <View style={{ marginLeft: 12 }}>
+                                <Text style={styles.paymentOptionTitle}>Cash on Delivery (COD)</Text>
+                                <Text style={styles.paymentOptionSub}>Pay in cash when clothes are delivered</Text>
+                            </View>
+                        </View>
+                    </TouchableOpacity>
                 </View>
 
                 {/* Order Summary */}
@@ -311,7 +425,12 @@ const CheckoutScreen = () => {
                                 <ActivityIndicator color={COLORS.WHITE} />
                             ) : (
                                 <Text style={styles.payBtnText}>
-                                    {!pickupAddress || !deliveryAddress ? 'Add address to continue' : `Confirm Booking — ₹${total}`}
+                                    {!pickupAddress || !deliveryAddress
+                                        ? 'Add address to continue'
+                                        : paymentMethod === 'cod'
+                                            ? `Place COD Order — ₹${total}`
+                                            : `Pay Online — ₹${total}`
+                                    }
                                 </Text>
                             )}
                         </LinearGradient>
@@ -619,6 +738,46 @@ const styles = StyleSheet.create({
         color: COLORS.WHITE,
         fontSize: 16,
         fontFamily: FONT_FAMILY_EXTRABOLD,
+    },
+    paymentOptionCard: {
+        padding: 14,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: COLORS.GRAY_200,
+        backgroundColor: COLORS.WHITE,
+    },
+    paymentOptionActive: {
+        borderColor: COLORS.PURPLE_600,
+        backgroundColor: '#FAF5FF',
+    },
+    radioCircle: {
+        width: 20,
+        height: 20,
+        borderRadius: 10,
+        borderWidth: 2,
+        borderColor: COLORS.GRAY_400,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    radioCircleActive: {
+        borderColor: COLORS.PURPLE_600,
+    },
+    radioDot: {
+        width: 10,
+        height: 10,
+        borderRadius: 5,
+        backgroundColor: COLORS.PURPLE_600,
+    },
+    paymentOptionTitle: {
+        fontSize: 14,
+        fontFamily: FONT_FAMILY_SEMIBOLD,
+        color: COLORS.BLACK,
+    },
+    paymentOptionSub: {
+        fontSize: 12,
+        fontFamily: FONT_FAMILY_MEDIUM,
+        color: COLORS.GRAY_500,
+        marginTop: 2,
     },
 });
 

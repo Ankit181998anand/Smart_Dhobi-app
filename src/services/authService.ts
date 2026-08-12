@@ -14,16 +14,25 @@ export interface AuthResponse {
 
 export const authService = {
   register: async (payload: any): Promise<RegisterResponse> => {
+    console.log('[AUTH SERVICE REGISTER PAYLOAD]', JSON.stringify(payload, null, 2));
     const response = await apiClient.post('/auth/register', payload);
     return response.data;
   },
 
   verifyOtp: async (payload: { email: string; otp: string }): Promise<{ message: string }> => {
+    console.log('[AUTH SERVICE VERIFY OTP PAYLOAD]', JSON.stringify(payload, null, 2));
     const response = await apiClient.post('/auth/verify-otp', payload);
     return response.data;
   },
 
+  verifyMobileOtp: async (payload: { mobile: string; otp: string }): Promise<{ success?: boolean; message: string }> => {
+    console.log('[AUTH SERVICE VERIFY MOBILE OTP PAYLOAD]', JSON.stringify(payload, null, 2));
+    const response = await apiClient.post('/auth/mobile-otp/verify', payload);
+    return response.data;
+  },
+
   login: async (payload: any): Promise<AuthResponse> => {
+    console.log('[AUTH SERVICE LOGIN PAYLOAD]', JSON.stringify(payload, null, 2));
     const response = await apiClient.post('/auth/login', payload);
     return response.data;
   },
