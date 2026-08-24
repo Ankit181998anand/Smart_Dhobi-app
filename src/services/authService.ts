@@ -7,7 +7,10 @@ export interface RegisterResponse {
 }
 
 export interface AuthResponse {
+  success?: boolean;
+  message?: string;
   token: string;
+  expiresIn?: string;
   user: User;
   mainUserId?: string;
 }
@@ -19,7 +22,13 @@ export const authService = {
     return response.data;
   },
 
-  verifyOtp: async (payload: { email: string; otp: string }): Promise<{ message: string }> => {
+  verifyAndRegister: async (payload: any): Promise<AuthResponse> => {
+    console.log('[AUTH SERVICE VERIFY AND REGISTER PAYLOAD]', JSON.stringify(payload, null, 2));
+    const response = await apiClient.post('/auth/verify-and-register', payload);
+    return response.data;
+  },
+
+  verifyOtp: async (payload: { email?: string; mobile?: string; otp: string }): Promise<{ message: string }> => {
     console.log('[AUTH SERVICE VERIFY OTP PAYLOAD]', JSON.stringify(payload, null, 2));
     const response = await apiClient.post('/auth/verify-otp', payload);
     return response.data;
@@ -37,8 +46,12 @@ export const authService = {
     return response.data;
   },
 
-  forgotPassword: async (email: string): Promise<{ message: string }> => {
-    const response = await apiClient.post('/auth/forgot-password', { email });
+  forgotPassword: async (identifier: string): Promise<{ message: string }> => {
+    const isEmail = identifier.includes('@');
+    const { cleanMobileNumber } = require('../utils/constant');
+    const payload = isEmail ? { email: identifier } : { mobile: cleanMobileNumber(identifier) };
+    console.log('[AUTH SERVICE FORGOT PASSWORD PAYLOAD]', JSON.stringify(payload, null, 2));
+    const response = await apiClient.post('/auth/forgot-password', payload);
     return response.data;
   },
 

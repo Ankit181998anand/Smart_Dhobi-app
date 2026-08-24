@@ -12,6 +12,7 @@ import {
     TextInput,
     StatusBar,
     TouchableWithoutFeedback,
+    Platform,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import COLORS, { FONT_FAMILY_EXTRABOLD, FONT_FAMILY_MEDIUM, FONT_FAMILY_SEMIBOLD } from '../../../utils/constant';
@@ -23,8 +24,6 @@ import { RootState } from '../../../redux/store';
 import { SvgXml } from 'react-native-svg';
 import { SVG_ICON } from '../../../assets/Svg/svgIcon';
 import Header from '../../../components/Header';
-import LinearGradient from 'react-native-linear-gradient';
-import { priceRegex } from '../../../utils/validationSchema';
 
 const ManageServicesScreen = () => {
     const navigation = useNavigation();
@@ -95,8 +94,8 @@ const ManageServicesScreen = () => {
     }, [fetchServices, fetchCategories]);
 
     const handleSave = async () => {
-        const finalCategory = isCustomCat ? customCatName.trim() : (selectedCatObj ? selectedCatObj.name : '');
-        const finalName = isCustomSubcat ? customSubcatName.trim() : (selectedSubcatObj ? selectedSubcatObj.name : '');
+        const finalCategory = isCustomCat ? customCatName.trim() : (selectedCatObj ? selectedCatObj.name.trim() : '');
+        const finalName = isCustomSubcat ? customSubcatName.trim() : (selectedSubcatObj ? selectedSubcatObj.name.trim() : '');
 
         if (!finalCategory) {
             Alert.alert("Required", "Please select or enter a category name.");
@@ -108,8 +107,9 @@ const ManageServicesScreen = () => {
             return;
         }
 
-        if (!price || !priceRegex.test(price)) {
-            Alert.alert("Error", "Price must be a valid number.");
+        const parsedPrice = Number(price);
+        if (!price || isNaN(parsedPrice) || parsedPrice <= 0) {
+            Alert.alert("Error", "Please enter a valid price greater than ₹0.");
             return;
         }
 
@@ -119,7 +119,7 @@ const ManageServicesScreen = () => {
             const payload = {
                 category: finalCategory,
                 name: finalName,
-                price: Number(price),
+                price: parsedPrice,
             };
 
             if (editingService) {
@@ -203,7 +203,7 @@ const ManageServicesScreen = () => {
     };
 
     return (
-        <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
+        <SafeAreaView style={[styles.container, { paddingTop: Platform.OS === 'android' ? insets.top : 0 }]}>
             <StatusBar barStyle="dark-content" />
             <Header
                 title="Manage Services"
@@ -254,9 +254,9 @@ const ManageServicesScreen = () => {
                 style={[styles.fab, { bottom: insets.bottom + 20 }]}
                 onPress={openAdd}
             >
-                <LinearGradient colors={['#4F46E5', '#7C3AED']} style={styles.fabGradient}>
+                <View style={[styles.fabGradient, { backgroundColor: '#4F46E5' }]}>
                     <Text style={styles.fabText}>+ Add Service</Text>
-                </LinearGradient>
+                </View>
             </TouchableOpacity>
 
             <Modal
@@ -302,7 +302,8 @@ const ManageServicesScreen = () => {
                                             style={styles.input}
                                             placeholder="e.g. Ironing, Dry Cleaning"
                                             value={customCatName}
-                                            onChangeText={(text) => setCustomCatName(text)}
+                                            onChangeText={(text) => setCustomCatName(text.replace(/^\s+/, ''))}
+                                            maxLength={40}
                                         />
                                     </View>
                                 )}
@@ -400,7 +401,8 @@ const ManageServicesScreen = () => {
                                             style={styles.input}
                                             placeholder="e.g. Shirt, Pant, Saree"
                                             value={customSubcatName}
-                                            onChangeText={(text) => setCustomSubcatName(text)}
+                                            onChangeText={(text) => setCustomSubcatName(text.replace(/^\s+/, ''))}
+                                            maxLength={40}
                                         />
                                     </View>
                                 )}
@@ -458,6 +460,7 @@ const ManageServicesScreen = () => {
                                     keyboardType="numeric"
                                     value={price}
                                     onChangeText={(text) => setPrice(text.replace(/[^0-9.]/g, ''))}
+                                    maxLength={6}
                                 />
 
                                 <View style={styles.modalFooter}>

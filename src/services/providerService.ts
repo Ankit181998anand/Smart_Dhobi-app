@@ -21,8 +21,15 @@ export interface ProviderOrdersResponse {
 }
 
 export const providerService = {
-  create: async (payload: any): Promise<ProviderProfileResponse> => {
-    const response = await apiClient.post('/providers/create', payload);
+  create: async (payload: any): Promise<any> => {
+    console.log('[PROVIDER REGISTER PAYLOAD]', JSON.stringify(payload, null, 2));
+    const response = await apiClient.post('/providers/register', payload);
+    return response.data;
+  },
+
+  verifyRegister: async (payload: any): Promise<any> => {
+    console.log('[PROVIDER VERIFY REGISTER PAYLOAD]', JSON.stringify(payload, null, 2));
+    const response = await apiClient.post('/providers/register/verify', payload);
     return response.data;
   },
 

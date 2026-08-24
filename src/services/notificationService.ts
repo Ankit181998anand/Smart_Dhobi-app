@@ -3,10 +3,12 @@ import apiClient from './apiClient';
 export interface NotificationItem {
     _id: string;
     user?: string;
-    title: string;
+    userId?: string;
+    title?: string;
     message: string;
     isRead: boolean;
     type?: string;
+    orderId?: any;
     data?: any;
     createdAt?: string;
     updatedAt?: string;
@@ -38,7 +40,17 @@ export const notificationService = {
     // GET /notification/unread-count
     getUnreadCount: async (): Promise<UnreadCountResponse> => {
         const response = await apiClient.get('/notification/unread-count');
-        return response.data;
+        const resData = response.data;
+        const count = typeof resData?.data?.unreadCount === 'number'
+            ? resData.data.unreadCount
+            : typeof resData?.data?.count === 'number'
+            ? resData.data.count
+            : typeof resData?.unreadCount === 'number'
+            ? resData.unreadCount
+            : typeof resData?.count === 'number'
+            ? resData.count
+            : 0;
+        return { count };
     },
 
     // GET /notification/?page=1&limit=20

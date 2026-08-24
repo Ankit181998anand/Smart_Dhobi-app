@@ -26,7 +26,8 @@ const styles = StyleSheet.create({
     },
     card: {
         width: '48%',
-        padding: 12,
+        height: 76,
+        paddingHorizontal: 12,
         borderRadius: 12,
         borderLeftWidth: 5, // for colored edge
         justifyContent: 'center',
@@ -262,6 +263,7 @@ const styles = StyleSheet.create({
     },
     headerSection: {
         marginBottom: 10,
+        marginTop: 10,
     },
     categorySection: {
         marginTop: 10,

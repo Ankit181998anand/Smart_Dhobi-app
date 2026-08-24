@@ -10,6 +10,7 @@ import {
     RefreshControl,
     Alert,
     StatusBar,
+    Platform,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -110,10 +111,55 @@ const NotificationScreen = () => {
             }
         }
 
-        // Navigate to related order or detail if payload exists
-        if (item.data?.orderId || item.data?.order) {
-            const targetOrderId = item.data?.orderId || item.data?.order;
+        // Extract order ID from top-level item.orderId (object or string), item.data, or regex in message
+        let targetOrderId: string | undefined = undefined;
+
+        if (item.orderId) {
+            if (typeof item.orderId === 'object') {
+                targetOrderId = item.orderId._id || item.orderId.id || item.orderId.orderId;
+            } else if (typeof item.orderId === 'string') {
+                targetOrderId = item.orderId;
+            }
+        }
+
+        if (!targetOrderId && item.data) {
+            if (typeof item.data.orderId === 'object') {
+                targetOrderId = item.data.orderId._id || item.data.orderId.id || item.data.orderId.orderId;
+            } else if (typeof item.data.orderId === 'string') {
+                targetOrderId = item.data.orderId;
+            } else if (typeof item.data.order === 'string') {
+                targetOrderId = item.data.order;
+            }
+        }
+
+        // Parse order code (e.g. #ORD-MSSINFSW-2BD2182C or ORD-12345) from message string if orderId is null
+        if (!targetOrderId && item.message) {
+            const match = item.message.match(/#?(ORD-[A-Z0-9-]+)/i);
+            if (match && match[1]) {
+                targetOrderId = match[1];
+            }
+        }
+
+        if (targetOrderId) {
             navigation.navigate('OrderDetails', { orderId: targetOrderId });
+            return;
+        }
+
+        // Fallback for order or general notifications
+        if (item.type === 'order' || item.type === 'general' || item.message?.toLowerCase().includes('order') || item.message?.toLowerCase().includes('approved') || item.message?.toLowerCase().includes('account')) {
+            try {
+                const { store } = require('../../../redux/store');
+                const state = store.getState();
+                const role = state.auth?.user?.role;
+                const mappedRole = role === 'user' ? 'customer' : 'dhobi';
+                navigation.navigate('MainTabs', {
+                    type: mappedRole,
+                    screen: 'Dashboard',
+                    params: { type: mappedRole }
+                });
+            } catch (navErr) {
+                console.error("Navigation error for notification:", navErr);
+            }
         }
     };
 
@@ -136,47 +182,51 @@ const NotificationScreen = () => {
 
     const unreadCount = notifications.filter(n => !n.isRead).length;
 
-    const renderItem = ({ item }: { item: NotificationItem }) => (
-        <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => handleItemPress(item)}
-            style={[
-                styles.card,
-                !item.isRead && styles.unreadCard
-            ]}
-        >
-            {/* Left Unread Indicator Dot & Icon */}
-            <View style={styles.iconContainer}>
-                <View style={[
-                    styles.iconCircle,
-                    !item.isRead ? styles.unreadIconCircle : styles.readIconCircle
-                ]}>
-                    <SvgXml
-                        xml={SVG_ICON.Notification_Icon(!item.isRead ? COLORS.WHITE : COLORS.GRAY_500)}
-                        width={18}
-                        height={18}
-                    />
-                </View>
-                {!item.isRead && <View style={styles.unreadDot} />}
-            </View>
+    const renderItem = ({ item }: { item: NotificationItem }) => {
+        const displayTitle = item.title || (item.type === 'order' ? 'Order Update' : 'Notification');
 
-            {/* Notification Text Content */}
-            <View style={styles.contentContainer}>
-                <View style={styles.cardHeader}>
-                    <Text style={[styles.itemTitle, !item.isRead && styles.unreadTitle]} numberOfLines={1}>
-                        {item.title || 'Notification'}
-                    </Text>
-                    <Text style={styles.timeText}>{formatTime(item.createdAt)}</Text>
+        return (
+            <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => handleItemPress(item)}
+                style={[
+                    styles.card,
+                    !item.isRead && styles.unreadCard
+                ]}
+            >
+                {/* Left Unread Indicator Dot & Icon */}
+                <View style={styles.iconContainer}>
+                    <View style={[
+                        styles.iconCircle,
+                        !item.isRead ? styles.unreadIconCircle : styles.readIconCircle
+                    ]}>
+                        <SvgXml
+                            xml={SVG_ICON.Notification_Icon(!item.isRead ? COLORS.WHITE : COLORS.GRAY_500)}
+                            width={18}
+                            height={18}
+                        />
+                    </View>
+                    {!item.isRead && <View style={styles.unreadDot} />}
                 </View>
-                <Text style={styles.itemMessage} numberOfLines={2}>
-                    {item.message}
-                </Text>
-            </View>
-        </TouchableOpacity>
-    );
+
+                {/* Notification Text Content */}
+                <View style={styles.contentContainer}>
+                    <View style={styles.cardHeader}>
+                        <Text style={[styles.itemTitle, !item.isRead && styles.unreadTitle]} numberOfLines={1}>
+                            {displayTitle}
+                        </Text>
+                        <Text style={styles.timeText}>{formatTime(item.createdAt)}</Text>
+                    </View>
+                    <Text style={styles.itemMessage} numberOfLines={2}>
+                        {item.message}
+                    </Text>
+                </View>
+            </TouchableOpacity>
+        );
+    };
 
     return (
-        <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
+        <SafeAreaView style={[styles.container, { paddingTop: Platform.OS === 'android' ? insets.top : 0 }]}>
             <StatusBar barStyle="dark-content" />
 
             {/* Top Bar Header */}

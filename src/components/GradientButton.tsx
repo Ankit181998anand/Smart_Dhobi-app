@@ -9,8 +9,7 @@ import {
   ImageStyle,
   ActivityIndicator,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
-import { FONT_FAMILY_SEMIBOLD } from '../utils/constant';
+import { FONT_FAMILY_REGULAR } from '../utils/constant';
 import { SvgXml } from 'react-native-svg';
 
 type ButtonType = 'filled' | 'outlined';
@@ -44,11 +43,9 @@ const GradientButton: React.FC<GradientButtonProps> = ({
   disabled = false,
   gradientColors,
 }) => {
-  const defaultColors = ['#8B5CF6', '#EC4899'];
-  const activeColors = gradientColors || defaultColors;
 
   const content = loading ? (
-    <ActivityIndicator size="small" color={type === 'outlined' ? '#A855F7' : '#fff'} />
+    <ActivityIndicator size="small" color={type === 'outlined' ? '#6D28D9' : '#fff'} />
   ) : (
     <View style={styles.content}>
       {icon && (
@@ -83,7 +80,7 @@ const GradientButton: React.FC<GradientButtonProps> = ({
     return (
       <TouchableOpacity
         onPress={!loading && !disabled ? onPress : undefined}
-        style={[styles.outlinedButton, containerStyle]}
+        style={[styles.outlinedButton, containerStyle, disabled && styles.disabledBtn]}
         activeOpacity={0.8}
         disabled={loading || disabled}
       >
@@ -95,13 +92,16 @@ const GradientButton: React.FC<GradientButtonProps> = ({
   return (
     <TouchableOpacity
       onPress={!loading && !disabled ? onPress : undefined}
-      style={containerStyle}
+      style={[
+        styles.filledButton,
+        { backgroundColor: disabled ? '#94A3B8' : (gradientColors ? gradientColors[0] : '#4F46E5') },
+        containerStyle,
+        disabled && styles.disabledBtn
+      ]}
       activeOpacity={0.8}
       disabled={loading || disabled}
     >
-      <LinearGradient colors={activeColors} style={styles.filledButton}>
-        {content}
-      </LinearGradient>
+      {content}
     </TouchableOpacity>
   );
 }
@@ -110,21 +110,25 @@ export default GradientButton;
 
 const styles = StyleSheet.create({
   filledButton: {
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 30,
+    paddingVertical: 10,
+    paddingHorizontal: 22,
+    borderRadius: 8,
+    backgroundColor: '#4F46E5',
     alignItems: 'center',
     justifyContent: 'center',
   },
   outlinedButton: {
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 30,
-    borderWidth: 1,
-    borderColor: '#E9D5FF',
-    backgroundColor: '#fff',
+    paddingVertical: 14,
+    paddingHorizontal: 22,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  disabledBtn: {
+    opacity: 0.6,
   },
   content: {
     flexDirection: 'row',
@@ -132,14 +136,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   text: {
-    fontSize: 14,
-    fontFamily: FONT_FAMILY_SEMIBOLD,
+    fontSize: 15,
+    fontFamily: FONT_FAMILY_REGULAR,
+    letterSpacing: 0.3,
   },
   filledText: {
     color: '#fff',
   },
   outlinedText: {
-    color: '#A855F7',
+    color: '#6D28D9',
   },
   icon: {
     width: 20,

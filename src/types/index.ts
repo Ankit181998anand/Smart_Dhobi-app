@@ -119,3 +119,18 @@ export interface Address {
   isDefault: boolean;
 }
 
+export interface SavedAddress {
+  _id: string;
+  label: 'home' | 'work' | 'other' | string;
+  fullAddress: string;
+  contactName?: string;
+  contactMobile?: string;
+  location: {
+    type?: string;
+    coordinates: [number, number]; // [longitude, latitude]
+  };
+  isDefault: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+

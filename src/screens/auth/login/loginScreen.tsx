@@ -8,6 +8,7 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import { CommonActions, useIsFocused } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../navigations/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,7 +19,6 @@ import { loginSchema } from '../../../utils/validationSchema';
 import InputField from '../../../components/InputField';
 import GradientButton from '../../../components/GradientButton';
 import COLORS from '../../../utils/constant';
-import { useIsFocused } from '@react-navigation/native';
 import { SVG_ICON } from '../../../assets/Svg/svgIcon';
 import { authService } from '../../../services/authService';
 import { useDispatch } from 'react-redux';
@@ -53,7 +53,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
             dispatch(loginStart());
 
             const cleanedValues = {
-                email: values.email.trim(),
+                email: values.email.trim().toLowerCase(),
                 password: values.password
             };
 
@@ -84,13 +84,21 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 
             setIsLoading(false);
 
-            // Navigation based on role
+            // Reset navigation stack so back button on Home exits app
             const mappedRole = (role === 'user' ? 'customer' : role) as 'customer' | 'dhobi';
-            navigation.replace("MainTabs", {
-                type: mappedRole,
-                screen: 'Dashboard',
-                params: { type: mappedRole }
-            });
+            navigation.dispatch(
+                CommonActions.reset({
+                    index: 0,
+                    routes: [{
+                        name: 'MainTabs',
+                        params: {
+                            type: mappedRole,
+                            screen: 'Dashboard',
+                            params: { type: mappedRole }
+                        }
+                    }],
+                })
+            );
 
         } catch (error: any) {
             console.error("Login error:", error);
@@ -101,7 +109,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
                 const { cleanMobileNumber } = require('../../../utils/constant');
                 const rawMobile = responseData.mobile || '';
                 const cleanedMobile = cleanMobileNumber(rawMobile);
-                
+
                 showMessage({
                     message: "Verification Required",
                     description: responseData.message || "Please verify your mobile number to continue.",
@@ -129,7 +137,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 
     return (
         <SafeAreaView style={[styles.container,]}>
-            <View style={{ height: insets.top, backgroundColor: '#f6f0fc', }} />
+            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: '#f6f0fc', }} />
 
             <View style={styles.rightSection}>
                 <Header
@@ -156,7 +164,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
                             validationSchema={loginSchema}
                             onSubmit={handleLogin}
                         >
-                            {({ handleChange, setFieldValue, handleSubmit, values, errors, touched }) => (
+                            {({ setFieldValue, handleBlur, handleSubmit, values, errors, touched }) => (
                                 <View style={styles.inputContainer}>
                                     <InputField
                                         label="Email Address"
@@ -164,12 +172,13 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
                                         iconSource={SVG_ICON.mail_Icon(COLORS.DarkGray)}
                                         value={values.email}
                                         onChangeText={(text) => setFieldValue('email', text.replace(/\s+/g, ''))}
+                                        onBlur={handleBlur('email')}
                                         keyboardType={'email-address'}
                                         autoCapitalize={'none'}
+                                        maxLength={80}
+                                        error={errors.email}
+                                        touched={touched.email || values.email.length > 5}
                                     />
-                                    {touched.email && errors.email && (
-                                        <Text style={styles.error}>{errors.email}</Text>
-                                    )}
 
                                     <InputField
                                         label="Password"
@@ -177,12 +186,13 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
                                         isPassword
                                         iconSource={SVG_ICON.lock_Icon(COLORS.DarkGray)}
                                         value={values.password}
-                                        onChangeText={handleChange('password')}
+                                        onChangeText={(text) => setFieldValue('password', text.replace(/\s+/g, ''))}
+                                        onBlur={handleBlur('password')}
                                         keyboardType={'default'}
+                                        maxLength={32}
+                                        error={errors.password}
+                                        touched={touched.password}
                                     />
-                                    {touched.password && errors.password && (
-                                        <Text style={styles.error}>{errors.password}</Text>
-                                    )}
 
                                     <TouchableOpacity
                                         style={styles.forgotBtn}

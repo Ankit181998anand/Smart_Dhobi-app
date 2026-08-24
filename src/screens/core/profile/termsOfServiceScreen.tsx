@@ -6,6 +6,7 @@ import {
     ScrollView,
     SafeAreaView,
     StatusBar,
+    Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Header from '../../../components/Header';
@@ -65,7 +66,7 @@ const TermsOfServiceScreen = ({ navigation }: any) => {
     return (
         <SafeAreaView style={styles.container}>
             <StatusBar barStyle="dark-content" backgroundColor="#f6f0fc" />
-            <View style={{ height: insets.top, backgroundColor: '#f6f0fc' }} />
+            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: '#f6f0fc' }} />
 
             <Header
                 title="Terms of Service"

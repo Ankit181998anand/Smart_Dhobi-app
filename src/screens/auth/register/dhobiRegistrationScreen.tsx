@@ -14,7 +14,7 @@ import { SvgXml } from "react-native-svg";
 import { SVG_ICON } from "../../../assets/Svg/svgIcon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Yup from 'yup';
-import { getAddressFromCoordinates, requestAndFetchLocation, openSettings, LocationResult } from "../../../utils/locationHelper";
+import { getDetailedAddressFromCoordinates, requestAndFetchLocation, openSettings, LocationResult } from "../../../utils/locationHelper";
 import { providerService } from "../../../services/providerService";
 import { categoryService, Category, Subcategory } from "../../../services/categoryService";
 
@@ -169,54 +169,47 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                     });
 
                     const payload = {
-                        name: values.businessName,
-                        owner: values.ownerName,
-                        email: values.email,
+                        name: values.businessName.trim(),
+                        owner: values.ownerName.trim(),
+                        email: values.email.trim().toLowerCase(),
                         mobile: cleanMobileNumber(values.mobile),
                         password: values.password,
-                        address: values.address,
-                        serviceAreas: values.serviceArea,
+                        address: values.address.trim(),
+                        serviceAreas: values.serviceArea.trim(),
+                        commissionRate: 15,
                         location: {
                             type: "Point",
                             coordinates: [values.longitude || 86.2029, values.latitude || 22.8046]
                         },
                         services: values.services.filter(s => s.name && s.price).map(s => ({
                             category: (s as any).category || 'General',
-                            name: s.name,
+                            name: s.name.trim(),
                             price: Number(s.price) || 0,
                         })),
-                        pricing: pricing,
-                        profilePicture: "https://example.com/default-profile.png",
-                        joinDate: new Date().toISOString().split('T')[0],
-                        images: [],
-                        earnings: "0",
-                        commissionRate: 0,
-                        // Bank Details - flat fields
-                        accountHolderName: values.accountHolderName,
-                        accountNumber: values.accountNumber,
-                        ifscCode: values.ifscCode,
-                        bankName: values.bankName,
-                        accountType: values.accountType,
-                        branchName: values.branchName,
-                        // Bank Details - nested object
                         bankDetails: {
-                            accountHolderName: values.accountHolderName,
-                            accountNumber: values.accountNumber,
-                            ifscCode: values.ifscCode,
-                            bankName: values.bankName,
+                            accountHolderName: values.accountHolderName.trim(),
+                            accountNumber: values.accountNumber.trim(),
+                            ifscCode: values.ifscCode.trim().toUpperCase(),
+                            bankName: values.bankName.trim(),
+                            branchName: values.branchName.trim(),
                             accountType: values.accountType,
-                            branchName: values.branchName,
                         }
                     };
 
                     const response = await providerService.create(payload);
-                    console.log("[DHOBI REGISTER] Response:", response);
+                    console.log("[DHOBI REGISTER RESPONSE]", response);
                     setIsSubmitting(false);
 
-                    Alert.alert('Registration Submitted', response.message || 'Your registration is pending approval.', [
+                    Alert.alert('Verification Required', response.message || 'OTP sent to your mobile number.', [
                         {
-                            text: 'Go to Login',
-                            onPress: () => navigation.navigate('Login')
+                            text: 'Verify OTP',
+                            onPress: () => navigation.navigate('VerifyOTP', {
+                                registerData: payload,
+                                mobile: cleanMobileNumber(values.mobile),
+                                email: values.email.trim().toLowerCase(),
+                                fromDhobiRegister: true,
+                                fromRegister: true
+                            })
                         }
                     ]);
                 } catch (apiErr: any) {
@@ -283,9 +276,10 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
 
             if (result.coords) {
                 const { latitude, longitude } = result.coords;
-                const fetchedAddress = await getAddressFromCoordinates(latitude, longitude);
+                const detailed = await getDetailedAddressFromCoordinates(latitude, longitude);
 
-                setFieldValue('serviceArea', fetchedAddress);
+                setFieldValue('serviceArea', detailed.city && !detailed.displayName.toLowerCase().startsWith(detailed.city.toLowerCase()) ? `${detailed.city}, ${detailed.displayName}` : detailed.displayName);
+                setFieldValue('address', detailed.city && !detailed.displayName.toLowerCase().startsWith(detailed.city.toLowerCase()) ? `${detailed.city}, ${detailed.displayName}` : detailed.displayName);
                 setFieldValue('latitude', latitude);
                 setFieldValue('longitude', longitude);
             }
@@ -299,7 +293,7 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
 
     return (
         <SafeAreaView style={styles.container}>
-            <View style={{ height: insets.top, backgroundColor: '#f6f0fc', }} />
+            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: '#f6f0fc', }} />
 
             <Header
                 title="Dhobi Registration"
@@ -381,7 +375,7 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                         validationSchema={dhobiRegistrationSchema(step)}
                         onSubmit={handleNext}
                     >
-                        {({ handleChange, values, handleSubmit, errors, touched, setFieldValue }) => (
+                        {({ values, handleSubmit, errors, touched, setFieldValue, handleBlur }) => (
                             <View>
                                 <StepObserver
                                     step={step}
@@ -403,37 +397,43 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholder="e.g., Clean & Fresh Laundry"
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.businessName}
-                                            onChangeText={handleChange('businessName')}
+                                            onChangeText={(text) => setFieldValue('businessName', text.replace(/^\s+/, ''))}
+                                            onBlur={handleBlur('businessName')}
                                             keyboardType={'name-phone-pad'}
+                                            maxLength={60}
+                                            error={errors.businessName}
+                                            touched={touched.businessName}
                                         />
-                                        {touched.businessName && errors.businessName && (
-                                            <Text style={styles.error}>{errors.businessName}</Text>
-                                        )}
+
                                         <InputField
                                             label="Owner Name"
                                             placeholder="Owner's full name"
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.ownerName}
                                             onChangeText={(text) => {
-                                                const cleaned = text.replace(/[^a-zA-Z\s]/g, '');
+                                                const cleaned = text.replace(/[^a-zA-Z\s]/g, '').replace(/^\s+/, '').replace(/\s+/g, ' ');
                                                 setFieldValue('ownerName', cleaned);
                                             }}
+                                            onBlur={handleBlur('ownerName')}
                                             keyboardType={'name-phone-pad'}
+                                            maxLength={50}
+                                            error={errors.ownerName}
+                                            touched={touched.ownerName}
                                         />
-                                        {touched.ownerName && errors.ownerName && (
-                                            <Text style={styles.error}>{errors.ownerName}</Text>
-                                        )}
+
                                         <InputField
                                             label="Email Address"
                                             placeholder="your@email.com"
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.email}
-                                            onChangeText={handleChange('email')}
+                                            onChangeText={(text) => setFieldValue('email', text.replace(/\s+/g, ''))}
+                                            onBlur={handleBlur('email')}
                                             keyboardType={'email-address'}
+                                            maxLength={80}
+                                            error={errors.email}
+                                            touched={touched.email || values.email.length > 5}
                                         />
-                                        {touched.email && errors.email && (
-                                            <Text style={styles.error}>{errors.email}</Text>
-                                        )}
+
                                         <InputField
                                             label="Mobile Number"
                                             placeholder="10-digit mobile number"
@@ -444,34 +444,38 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                 const cleaned = text.replace(/[^0-9]/g, '');
                                                 setFieldValue('mobile', cleaned);
                                             }}
+                                            onBlur={handleBlur('mobile')}
                                             keyboardType={'number-pad'}
+                                            error={errors.mobile}
+                                            touched={touched.mobile}
                                         />
-                                        {touched.mobile && errors.mobile && (
-                                            <Text style={styles.error}>{errors.mobile}</Text>
-                                        )}
+
                                         <InputField
                                             label="Password"
                                             placeholderTextColor={COLORS.DarkGray}
                                             placeholder="******"
                                             value={values.password}
                                             isPassword
-                                            onChangeText={handleChange('password')}
+                                            onChangeText={(text) => setFieldValue('password', text.replace(/\s+/g, ''))}
+                                            onBlur={handleBlur('password')}
                                             keyboardType={'default'}
+                                            maxLength={32}
+                                            error={errors.password}
+                                            touched={touched.password}
                                         />
-                                        {touched.password && errors.password && (
-                                            <Text style={styles.error}>{errors.password}</Text>
-                                        )}
+
                                         <InputField
                                             label="Business Address"
                                             placeholderTextColor={COLORS.DarkGray}
                                             placeholder="Full address here"
                                             value={values.address}
-                                            onChangeText={handleChange('address')}
+                                            onChangeText={(text) => setFieldValue('address', text.replace(/^\s+/, ''))}
+                                            onBlur={handleBlur('address')}
                                             keyboardType={'default'}
+                                            maxLength={150}
+                                            error={errors.address}
+                                            touched={touched.address}
                                         />
-                                        {touched.address && errors.address && (
-                                            <Text style={styles.error}>{errors.address}</Text>
-                                        )}
                                     </View>
                                 )}
 
@@ -485,11 +489,12 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholderTextColor={COLORS.DarkGray}
                                             placeholder={locLoading ? 'Fetching address...' : 'Your service coverage area'}
                                             value={values.serviceArea}
-                                            onChangeText={handleChange('serviceArea')}
+                                            onChangeText={(text) => setFieldValue('serviceArea', text.replace(/^\s+/, ''))}
                                             iconSource={SVG_ICON.Location_Icon(COLORS.DarkGray)}
                                             keyboardType={'default'}
                                             onIconPress={() => handleFindServiceArea(setFieldValue)}
                                             loading={locLoading}
+                                            maxLength={150}
                                         />
 
                                         <TouchableOpacity
@@ -952,9 +957,10 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.accountHolderName}
                                             onChangeText={(text) => {
-                                                const cleaned = text.replace(/[^a-zA-Z\s]/g, '');
+                                                const cleaned = text.replace(/[^a-zA-Z\s]/g, '').replace(/^\s+/, '').replace(/\s+/g, ' ');
                                                 setFieldValue('accountHolderName', cleaned);
                                             }}
+                                            maxLength={50}
                                         />
                                         {touched.accountHolderName && errors.accountHolderName && (
                                             <Text style={styles.error}>{errors.accountHolderName}</Text>
@@ -965,7 +971,8 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholder="e.g., State Bank of India"
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.bankName}
-                                            onChangeText={handleChange('bankName')}
+                                            onChangeText={(text) => setFieldValue('bankName', text.replace(/^\s+/, ''))}
+                                            maxLength={50}
                                         />
                                         {touched.bankName && errors.bankName && (
                                             <Text style={styles.error}>{errors.bankName}</Text>
@@ -1027,9 +1034,10 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             placeholderTextColor={COLORS.DarkGray}
                                             value={values.branchName}
                                             onChangeText={(text) => {
-                                                const cleaned = text.replace(/[^a-zA-Z0-9\s]/g, '');
+                                                const cleaned = text.replace(/[^a-zA-Z0-9\s]/g, '').replace(/^\s+/, '');
                                                 setFieldValue('branchName', cleaned);
                                             }}
+                                            maxLength={50}
                                         />
                                         {touched.branchName && errors.branchName && (
                                             <Text style={styles.error}>{errors.branchName}</Text>
@@ -1047,7 +1055,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                 onPress={() => setFieldValue('accountType', 'savings')}
                                                 activeOpacity={0.8}
                                             >
-                                                <Text style={{ fontSize: 16 }}>🏦</Text>
                                                 <Text
                                                     style={[
                                                         styles.accountTypeBtnText,
@@ -1070,7 +1077,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                 onPress={() => setFieldValue('accountType', 'current')}
                                                 activeOpacity={0.8}
                                             >
-                                                <Text style={{ fontSize: 16 }}>🏢</Text>
                                                 <Text
                                                     style={[
                                                         styles.accountTypeBtnText,

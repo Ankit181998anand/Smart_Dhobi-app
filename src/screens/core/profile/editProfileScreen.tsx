@@ -8,6 +8,7 @@ import {
     SafeAreaView,
     ActivityIndicator,
     StatusBar,
+    Platform,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -48,7 +49,10 @@ const EditProfileScreen = () => {
 
     const handleSave = async () => {
         const cleanedMob = cleanMobileNumber(mobile);
-        if (!name || !cleanedMob) {
+        const cleanedName = name.trim();
+        const cleanedLocation = location.trim();
+
+        if (!cleanedName || !cleanedMob) {
             showMessage({
                 message: "Error",
                 description: "Name and Mobile are required",
@@ -57,7 +61,7 @@ const EditProfileScreen = () => {
             return;
         }
 
-        if (!nameRegex.test(name)) {
+        if (!nameRegex.test(cleanedName)) {
             showMessage({
                 message: "Error",
                 description: "Name can only contain alphabets and spaces",
@@ -69,7 +73,7 @@ const EditProfileScreen = () => {
         if (!mobileRegex.test(cleanedMob)) {
             showMessage({
                 message: "Error",
-                description: "Mobile number must be exactly 10 digits",
+                description: "Mobile number must be a valid 10-digit number starting with 6-9",
                 type: "danger",
             });
             return;
@@ -78,9 +82,9 @@ const EditProfileScreen = () => {
         try {
             setIsLoading(true);
             const updatePayload = {
-                name,
+                name: cleanedName,
                 mobile: cleanedMob,
-                serviceAreas: location,
+                serviceAreas: cleanedLocation,
             };
 
             let updatedUserData: any = { ...user, ...updatePayload };
@@ -128,7 +132,7 @@ const EditProfileScreen = () => {
     };
 
     return (
-        <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
+        <SafeAreaView style={[styles.container, { paddingTop: Platform.OS === 'android' ? insets.top : 0 }]}>
             <StatusBar barStyle="dark-content" />
             <Header
                 title="Edit Profile"
@@ -138,46 +142,13 @@ const EditProfileScreen = () => {
             />
 
             <ScrollView contentContainerStyle={{ padding: 20 }} showsVerticalScrollIndicator={false}>
-                <View style={styles.avatarSection}>
-                    <View style={styles.avatarWrapper}>
-                        <LinearGradient
-                            colors={['#8B5CF6', '#EC4899']}
-                            style={styles.avatarGradientRing}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
-                        >
-                            <View style={styles.avatarInner}>
-                                <Text style={styles.avatarTextLarge}>
-                                    {(name || user?.name || 'U').charAt(0).toUpperCase()}
-                                </Text>
-                            </View>
-                        </LinearGradient>
-                    </View>
-
-                    <Text style={styles.userNameText}>{name || user?.name || 'User Profile'}</Text>
-
-                    <View style={styles.roleBadgeContainer}>
-                        <LinearGradient
-                            colors={user?.role === 'dhobi' ? ['#8B5CF6', '#EC4899'] : ['#3B82F6', '#6366F1']}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 0 }}
-                            style={styles.roleBadge}
-                        >
-                            <Text style={styles.roleBadgeText}>
-                                {user?.role === 'dhobi' ? 'DHOBI PARTNER' : 'CUSTOMER'}
-                            </Text>
-                        </LinearGradient>
-                    </View>
-
-                    <Text style={styles.infoText}>Update your personal and business details</Text>
-                </View>
-
                 <View style={styles.formCard}>
                     <InputField
                         label="Full Name"
                         placeholder="Enter your name"
                         value={name}
-                        onChangeText={(text) => setName(text.replace(/[^a-zA-Z\s]/g, ''))}
+                        onChangeText={(text) => setName(text.replace(/[^a-zA-Z\s]/g, '').replace(/^\s+/, '').replace(/\s+/g, ' '))}
+                        maxLength={50}
                         iconSource={SVG_ICON.PerSon_Add(COLORS.PURPLE_600)}
                     />
 
@@ -195,7 +166,8 @@ const EditProfileScreen = () => {
                         label="Service Location / Area"
                         placeholder="Enter your service area"
                         value={location}
-                        onChangeText={(text) => setLocation(text)}
+                        onChangeText={(text) => setLocation(text.replace(/^\s+/, ''))}
+                        maxLength={150}
                         iconSource={SVG_ICON.Location_Icon(COLORS.PURPLE_600)}
                     />
 
@@ -311,9 +283,10 @@ const styles = StyleSheet.create({
         borderTopColor: '#F3F4F6',
     },
     saveBtn: {
-        paddingVertical: 16,
+        height: 52,
         borderRadius: 15,
         alignItems: 'center',
+        justifyContent: 'center',
     },
     saveBtnText: {
         color: COLORS.WHITE,

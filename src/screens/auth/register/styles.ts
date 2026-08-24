@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
     },
     privacyBox: {
         flexDirection: 'row',
-        alignItems: 'flex-start', // ✅ makes icon top-aligned
+        alignItems: 'flex-start', // makes icon top-aligned
         backgroundColor: '#F5F8FF',
         padding: 16,
         borderRadius: 14,

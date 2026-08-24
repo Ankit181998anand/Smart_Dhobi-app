@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
         marginRight: 12,
     },
     bookBtn: {
-        paddingVertical: 8,
+        height: 42,
         borderRadius: 10,
         alignItems: 'center',
         justifyContent: 'center',

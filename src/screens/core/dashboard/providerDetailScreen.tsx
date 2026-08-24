@@ -9,6 +9,7 @@ import {
     ActivityIndicator,
     Alert,
     StatusBar,
+    Platform,
 } from 'react-native';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { RootStackParamList } from '../../../navigations/types';
@@ -109,7 +110,7 @@ const ProviderDetailScreen = () => {
     }
 
     return (
-        <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
+        <SafeAreaView style={[styles.container, { paddingTop: Math.max(insets.top, Platform.OS === 'ios' ? 50 : 20) }]}>
             <StatusBar barStyle="dark-content" />
             <Header
                 title={provider?.name || 'Laundry Partner'}
@@ -118,7 +119,7 @@ const ProviderDetailScreen = () => {
                 onLeftPress={() => navigation.goBack()}
             />
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 100 }}>
                 {/* Provider Header Card */}
                 <View style={styles.providerInfoCard}>
                     <LinearGradient
@@ -280,24 +281,21 @@ const ProviderDetailScreen = () => {
 
             {/* Bottom Cart Bar */}
             {cart.length > 0 && (
-                <View style={[styles.bottomBar, { bottom: insets.bottom + 10 }]}>
-                    <LinearGradient
-                        colors={['#4F46E5', '#7C3AED']}
-                        style={styles.cartGradient}
-                        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                    >
-                        <View>
+                <View style={[styles.bottomBar, { bottom: Platform.OS === 'ios' ? 34 : 15 }]}>
+                    <View style={styles.cartGradient}>
+                        <View style={{ justifyContent: 'center' }}>
                             <Text style={styles.cartQty}>{cart.length} item(s) selected</Text>
                             <Text style={styles.cartTotal}>₹{totalAmount}</Text>
                         </View>
                         <TouchableOpacity
                             style={styles.checkoutBtn}
                             onPress={() => navigation.navigate('Checkout', { providerId, items: cart })}
+                            activeOpacity={0.8}
                         >
                             <Text style={styles.checkoutBtnText}>Checkout</Text>
                             <SvgXml xml={SVG_ICON.arrow_Right(COLORS.WHITE)} width={16} height={16} />
                         </TouchableOpacity>
-                    </LinearGradient>
+                    </View>
                 </View>
             )}
         </SafeAreaView>
@@ -321,38 +319,44 @@ const styles = StyleSheet.create({
         color: COLORS.GRAY_500,
     },
     providerInfoCard: {
-        margin: 16,
+        marginBottom: 20,
         backgroundColor: COLORS.WHITE,
         borderRadius: 20,
+        borderWidth: 1,
+        borderColor: COLORS.GRAY_100,
         overflow: 'hidden',
-        elevation: 5,
+        elevation: 4,
         shadowColor: COLORS.BLACK,
         shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
+        shadowOpacity: 0.08,
         shadowRadius: 10,
     },
     headerGradient: {
-        padding: 20,
-        paddingVertical: 10,
+        height: 85,
+        paddingHorizontal: 0,
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'center',
+        borderTopLeftRadius: 20,
+        borderTopRightRadius: 20,
     },
     headerTop: {
         flexDirection: 'row',
         alignItems: 'center',
         width: '100%',
+        paddingHorizontal: 10
     },
     avatar: {
-        width: 30,
-        height: 30,
-        borderRadius: 30,
+        width: 42,
+        height: 42,
+        borderRadius: 21,
         backgroundColor: COLORS.WHITE,
         justifyContent: 'center',
         alignItems: 'center',
-        marginRight: 16,
+        marginRight: 12,
     },
     avatarText: {
-        fontSize: 15,
+        fontSize: 18,
         fontFamily: FONT_FAMILY_EXTRABOLD,
         color: COLORS.PURPLE_600,
     },
@@ -430,8 +434,7 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     serviceSection: {
-        paddingHorizontal: 16,
-        marginTop: 10,
+        marginTop: 5,
     },
     sectionTitle: {
         fontSize: 18,
@@ -506,19 +509,21 @@ const styles = StyleSheet.create({
     },
     bottomBar: {
         position: 'absolute',
-        left: 16,
-        right: 16,
-        zIndex: 100,
+        left: 20,
+        right: 20,
+        zIndex: 1000,
     },
     cartGradient: {
-        padding: 15,
-        borderRadius: 15,
+        height: 64,
+        backgroundColor: '#4F46E5',
+        paddingHorizontal: 20,
+        borderRadius: 20,
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         elevation: 10,
         shadowColor: COLORS.BLACK,
-        shadowOffset: { width: 0, height: -5 },
+        shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.2,
         shadowRadius: 10,
     },
@@ -536,10 +541,10 @@ const styles = StyleSheet.create({
     checkoutBtn: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(255,255,255,0.2)',
-        paddingHorizontal: 15,
-        paddingVertical: 8,
-        borderRadius: 10,
+        backgroundColor: 'rgba(255, 255, 255, 0.25)',
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+        borderRadius: 12,
     },
     checkoutBtnText: {
         color: COLORS.WHITE,

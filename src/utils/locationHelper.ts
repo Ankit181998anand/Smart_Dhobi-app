@@ -106,30 +106,129 @@ export const requestAndFetchLocation = async (): Promise<LocationResult> => {
     }
 };
 
-export const getAddressFromCoordinates = async (latitude: number, longitude: number) => {
+export interface DetailedAddress {
+    displayName: string;
+    city: string;
+    state: string;
+    country: string;
+    postcode: string;
+    rawAddress: any;
+}
+
+export const extractCityFromAddress = (addressDetails: any, displayName: string = ''): string => {
+    if (addressDetails) {
+        const candidate = (
+            addressDetails.city ||
+            addressDetails.town ||
+            addressDetails.village ||
+            addressDetails.city_district ||
+            addressDetails.municipality ||
+            addressDetails.suburb ||
+            addressDetails.county ||
+            addressDetails.state_district ||
+            ''
+        ).trim();
+        if (candidate) return candidate;
+    }
+    if (displayName) {
+        const parts = displayName.split(',').map(p => p.trim()).filter(Boolean);
+        const filtered = parts.filter(p => !/^\d{5,6}$/.test(p) && p.toLowerCase() !== 'india');
+        if (filtered.length >= 2) {
+            return filtered[filtered.length - 2];
+        } else if (filtered.length === 1) {
+            return filtered[0];
+        }
+    }
+    return '';
+};
+
+export const getDetailedAddressFromCoordinates = async (
+    latitude: number,
+    longitude: number
+): Promise<DetailedAddress> => {
     try {
+        if (!latitude || !longitude || isNaN(latitude) || isNaN(longitude)) {
+            return {
+                displayName: '',
+                city: '',
+                state: '',
+                country: '',
+                postcode: '',
+                rawAddress: null,
+            };
+        }
+
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 8000);
 
+        const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`;
+        console.log(`==================== [GEOCODING API REQUEST] ====================`);
+        console.log(`METHOD & URL : GET ${url}`);
+        console.log(`====================================================================`);
+
         const response = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
+            url,
             {
                 headers: {
-                    "User-Agent": "SmartDhobi/1.0",
+                    "User-Agent": "SmartDhobi/1.0 (contact@smartdhobi.in)",
+                    "Accept": "application/json",
                 },
                 signal: controller.signal,
             }
         );
         clearTimeout(timeoutId);
 
-        const data = await response.json();
-        if (data?.display_name) return data.display_name;
+        const responseText = await response.text();
+        let data: any = null;
 
-        return `Lat: ${latitude.toFixed(5)}, Lon: ${longitude.toFixed(5)}`;
+        try {
+            data = JSON.parse(responseText);
+        } catch (jsonErr) {
+            console.log(`[GEOCODING API] Non-JSON response (likely rate-limited HTML):`, responseText.substring(0, 100));
+            return {
+                displayName: `Lat: ${latitude.toFixed(5)}, Lon: ${longitude.toFixed(5)}`,
+                city: '',
+                state: '',
+                country: '',
+                postcode: '',
+                rawAddress: null,
+            };
+        }
+
+        console.log(`==================== [GEOCODING API RESPONSE] ====================`);
+        console.log(`RESPONSE DATA:`, JSON.stringify(data, null, 2));
+        console.log(`=====================================================================`);
+
+        const displayName = data?.display_name || `Lat: ${latitude.toFixed(5)}, Lon: ${longitude.toFixed(5)}`;
+        const city = extractCityFromAddress(data?.address, data?.display_name);
+        const state = data?.address?.state || '';
+        const country = data?.address?.country || 'India';
+        const postcode = data?.address?.postcode || '';
+
+        return {
+            displayName,
+            city,
+            state,
+            country,
+            postcode,
+            rawAddress: data?.address || null,
+        };
     } catch (error) {
-        console.error("Geocoding error:", error);
-        return `Lat: ${latitude.toFixed(5)}, Lon: ${longitude.toFixed(5)}`;
+        console.log("[GEOCODING API NOTICE]: Handled gracefully:", error);
+        return {
+            displayName: `Lat: ${latitude.toFixed(5)}, Lon: ${longitude.toFixed(5)}`,
+            city: '',
+            state: '',
+            country: '',
+            postcode: '',
+            rawAddress: null,
+        };
     }
+};
+
+export const getAddressFromCoordinates = async (latitude: number, longitude: number): Promise<string> => {
+    const detailed = await getDetailedAddressFromCoordinates(latitude, longitude);
+    return detailed.displayName;
 };
 
 export const getShortAddress = (fullAddress: string) => {

@@ -18,7 +18,7 @@ import { RootStackParamList } from "../../../navigations/types";
 import { authService } from "../../../services/authService";
 import { SVG_ICON } from "../../../assets/Svg/svgIcon";
 import COLORS, { cleanMobileNumber } from "../../../utils/constant";
-import { getAddressFromCoordinates, requestAndFetchLocation, LocationResult } from "../../../utils/locationHelper";
+import { getDetailedAddressFromCoordinates, requestAndFetchLocation, LocationResult } from "../../../utils/locationHelper";
 import { registrationSchema } from "../../../utils/validationSchema";
 import * as Yup from 'yup';
 
@@ -62,25 +62,32 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
             const cleanedMobile = cleanMobileNumber(values.mobile);
 
             const payload = {
-                name: values.fullName,
-                email: values.email,
+                name: values.fullName.trim(),
+                email: values.email.trim().toLowerCase(),
                 password: values.password,
                 mobile: cleanedMobile,
-                serviceAreas: values.address,
                 location: {
+                    type: "Point",
                     coordinates: values.coordinates || [86.2029, 22.8046]
                 },
                 role: "user"
             };
 
-            const response = await authService.register(payload);
-            console.log("[CUSTOMER REGISTER] Response:", response);
+            console.log("[CUSTOMER REGISTER PAYLOAD]", JSON.stringify(payload, null, 2));
+
+            const response: any = await authService.register(payload);
+            console.log("[CUSTOMER REGISTER RESPONSE]", JSON.stringify(response, null, 2));
             setIsRegistering(false);
 
-            Alert.alert('Registration Successful', response.message || 'OTP sent to your mobile number', [
+            Alert.alert('Registration Initiated', response.message || 'OTP sent to your mobile/email for verification.', [
                 {
                     text: 'Verify OTP',
-                    onPress: () => navigation.navigate('VerifyOTP', { mobile: values.mobile, email: values.email, fromRegister: true })
+                    onPress: () => navigation.navigate('VerifyOTP', {
+                        registerData: payload,
+                        mobile: cleanedMobile,
+                        email: values.email.trim().toLowerCase(),
+                        fromRegister: true
+                    })
                 }
             ]);
         } catch (error: any) {
@@ -102,8 +109,8 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
             }
             if (result.coords) {
                 const { latitude, longitude } = result.coords;
-                const fetchedAddress = await getAddressFromCoordinates(latitude, longitude);
-                setFieldValue('address', fetchedAddress);
+                const detailed = await getDetailedAddressFromCoordinates(latitude, longitude);
+                setFieldValue('address', detailed.displayName);
                 setFieldValue('coordinates', [longitude, latitude]);
             }
         } catch (error: unknown) {
@@ -115,7 +122,7 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
 
     return (
         <SafeAreaView style={styles.container}>
-            <View style={{ height: insets.top, backgroundColor: '#f6f0fc' }} />
+            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: '#f6f0fc' }} />
             <Header
                 title="Create Account"
                 subtitle="Join Smart Dhobi as a Customer"
@@ -147,7 +154,7 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                         validationSchema={registrationSchema}
                         onSubmit={handleRegister}
                     >
-                        {({ handleChange, handleSubmit, values, errors, touched, setFieldValue }) => (
+                        {({ handleSubmit, values, errors, touched, setFieldValue, handleBlur }) => (
                             <View style={styles.inputContainer}>
                                 <AutoFetchLocation setFieldValue={setFieldValue} onMount={handleFindAddress} />
                                 <InputField
@@ -156,13 +163,14 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                                     iconSource={SVG_ICON.PerSon_Add(COLORS.GRAY_400)}
                                     value={values.fullName}
                                     onChangeText={(text) => {
-                                        const cleaned = text.replace(/[^a-zA-Z\s]/g, '');
+                                        const cleaned = text.replace(/[^a-zA-Z\s]/g, '').replace(/^\s+/, '').replace(/\s+/g, ' ');
                                         setFieldValue('fullName', cleaned);
                                     }}
+                                    onBlur={handleBlur('fullName')}
+                                    maxLength={50}
+                                    error={errors.fullName}
+                                    touched={touched.fullName}
                                 />
-                                {touched.fullName && errors.fullName && (
-                                    <Text style={styles.error}>{errors.fullName}</Text>
-                                )}
 
                                 <InputField
                                     label="Email Address"
@@ -170,12 +178,13 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                                     iconSource={SVG_ICON.mail_Icon(COLORS.GRAY_400)}
                                     value={values.email}
                                     onChangeText={(text) => setFieldValue('email', text.replace(/\s+/g, ''))}
+                                    onBlur={handleBlur('email')}
                                     keyboardType={'email-address'}
                                     autoCapitalize={'none'}
+                                    maxLength={80}
+                                    error={errors.email}
+                                    touched={touched.email || values.email.length > 5}
                                 />
-                                {touched.email && errors.email && (
-                                    <Text style={styles.error}>{errors.email}</Text>
-                                )}
 
                                 <InputField
                                     label="Mobile Number"
@@ -186,25 +195,26 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                                         const cleaned = text.replace(/[^0-9]/g, '');
                                         setFieldValue('mobile', cleaned);
                                     }}
+                                    onBlur={handleBlur('mobile')}
                                     keyboardType={'number-pad'}
                                     maxLength={10}
+                                    error={errors.mobile}
+                                    touched={touched.mobile}
                                 />
-                                {touched.mobile && errors.mobile && (
-                                    <Text style={styles.error}>{errors.mobile}</Text>
-                                )}
 
                                 <InputField
                                     label="Complete Address"
                                     placeholder={loadingLocation ? "Searching..." : "Home/Work/Other Address"}
                                     iconSource={SVG_ICON.Location_Icon(COLORS.GRAY_400)}
                                     value={values.address}
-                                    onChangeText={handleChange('address')}
+                                    onChangeText={(text) => setFieldValue('address', text.replace(/^\s+/, ''))}
+                                    onBlur={handleBlur('address')}
                                     onIconPress={() => handleFindAddress(setFieldValue)}
                                     loading={loadingLocation}
+                                    maxLength={150}
+                                    error={errors.address}
+                                    touched={touched.address}
                                 />
-                                {touched.address && errors.address && (
-                                    <Text style={styles.error}>{errors.address}</Text>
-                                )}
 
                                 <InputField
                                     label="Password"
@@ -212,11 +222,12 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                                     isPassword
                                     iconSource={SVG_ICON.lock_Icon(COLORS.GRAY_400)}
                                     value={values.password}
-                                    onChangeText={handleChange('password')}
+                                    onChangeText={(text) => setFieldValue('password', text.replace(/\s+/g, ''))}
+                                    onBlur={handleBlur('password')}
+                                    maxLength={32}
+                                    error={errors.password}
+                                    touched={touched.password}
                                 />
-                                {touched.password && errors.password && (
-                                    <Text style={styles.error}>{errors.password}</Text>
-                                )}
 
                                 <InputField
                                     label="Confirm Password"
@@ -224,11 +235,12 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                                     isPassword
                                     iconSource={SVG_ICON.lock_Icon(COLORS.GRAY_400)}
                                     value={values.confirmPassword}
-                                    onChangeText={handleChange('confirmPassword')}
+                                    onChangeText={(text) => setFieldValue('confirmPassword', text.replace(/\s+/g, ''))}
+                                    onBlur={handleBlur('confirmPassword')}
+                                    maxLength={32}
+                                    error={errors.confirmPassword}
+                                    touched={touched.confirmPassword}
                                 />
-                                {touched.confirmPassword && errors.confirmPassword && (
-                                    <Text style={styles.error}>{errors.confirmPassword}</Text>
-                                )}
 
                                 <GradientButton
                                     title="Sign Up as Customer"

@@ -8,6 +8,8 @@ import { useSelector } from "react-redux";
 import type { RootState } from "../../redux/store";
 import { View } from "react-native";
 
+import { CommonActions } from "@react-navigation/native";
+
 type SplashScreenProps = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'Splash'>;
 };
@@ -30,11 +32,19 @@ const SplashScreen = ({ navigation }: SplashScreenProps) => {
         const timer = setTimeout(() => {
             if (isAuthenticated && user) {
                 const mappedRole = (user.role === 'user' ? 'customer' : user.role) as 'customer' | 'dhobi';
-                navigation.replace('MainTabs', {
-                    type: mappedRole,
-                    screen: 'Dashboard',
-                    params: { type: mappedRole }
-                });
+                navigation.dispatch(
+                    CommonActions.reset({
+                        index: 0,
+                        routes: [{
+                            name: 'MainTabs',
+                            params: {
+                                type: mappedRole,
+                                screen: 'Dashboard',
+                                params: { type: mappedRole }
+                            }
+                        }],
+                    })
+                );
             } else {
                 navigation.replace('ChooseRole');
             }

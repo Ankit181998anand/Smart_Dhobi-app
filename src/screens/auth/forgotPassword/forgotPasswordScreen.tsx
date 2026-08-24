@@ -18,6 +18,8 @@ import COLORS from '../../../utils/constant';
 import { SVG_ICON } from '../../../assets/Svg/svgIcon';
 import styles from '../register/styles';
 
+import { emailRegex } from '../../../utils/validationSchema';
+
 type ForgotPasswordScreenProps = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'ForgotPassword'>;
 };
@@ -29,9 +31,8 @@ const ForgotPasswordScreen = ({ navigation }: ForgotPasswordScreenProps) => {
 
     const handleSendOTP = async () => {
         const cleanedEmail = email.trim().toLowerCase();
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!cleanedEmail || !emailRegex.test(cleanedEmail)) {
-            Alert.alert('Error', 'Please enter a valid email address');
+            Alert.alert('Error', 'Please enter a valid email address (e.g. name@example.com)');
             return;
         }
 
@@ -40,10 +41,14 @@ const ForgotPasswordScreen = ({ navigation }: ForgotPasswordScreenProps) => {
             const response = await authService.forgotPassword(cleanedEmail);
             setIsLoading(false);
 
-            Alert.alert('Success', response.message || 'OTP sent to your email address', [
+            Alert.alert('Success', response.message || 'OTP sent to your registered contact', [
                 {
                     text: 'OK',
-                    onPress: () => navigation.navigate('VerifyOTP', { email: cleanedEmail, fromRegister: false })
+                    onPress: () => navigation.navigate('VerifyOTP', {
+                        email: cleanedEmail,
+                        mobile: (response as any)?.mobile || '',
+                        fromRegister: false
+                    })
                 }
             ]);
         } catch (error: any) {
@@ -54,7 +59,7 @@ const ForgotPasswordScreen = ({ navigation }: ForgotPasswordScreenProps) => {
 
     return (
         <SafeAreaView style={styles.container}>
-            <View style={{ height: insets.top, backgroundColor: '#f6f0fc' }} />
+            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: '#f6f0fc' }} />
             <View style={styles.rightSection}>
                 <Header
                     title="Forgot Password"
@@ -78,6 +83,7 @@ const ForgotPasswordScreen = ({ navigation }: ForgotPasswordScreenProps) => {
                                 onChangeText={(text) => setEmail(text.replace(/\s+/g, ''))}
                                 keyboardType="email-address"
                                 autoCapitalize="none"
+                                maxLength={80}
                                 iconSource={SVG_ICON.mail_Icon(COLORS.DarkGray)}
                             />
 

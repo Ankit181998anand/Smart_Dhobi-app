@@ -10,33 +10,45 @@ const apiClient = axios.create({
   },
 });
 
+// Helper for safe JSON formatting in logs
+const safeJsonParse = (data: any) => {
+  if (!data) return data;
+  if (typeof data === 'object') return data;
+  try {
+    return JSON.parse(data);
+  } catch (e) {
+    return data;
+  }
+};
+
 // Request Interceptor
 apiClient.interceptors.request.use(
   (config) => {
     const { store } = require('../redux/store');
     const state = store.getState();
-    const token = state.auth.token;
-    if (__DEV__) {
-      console.log("token", token);
-    }
+    const token = state.auth?.token;
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     
-    // API LOGGING
-    if (__DEV__) {
-      console.log(`[API REQUEST] ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`);
-      if (config.headers.Authorization) {
-        console.log(`[AUTH TOKEN] ${config.headers.Authorization.toString().substring(0, 20)}...`);
-      }
-      if (config.data) {
-        try {
-          console.log(`[API REQUEST DATA]`, typeof config.data === 'string' ? config.data : JSON.stringify(config.data, null, 2));
-        } catch (e) {
-          console.log(`[API REQUEST DATA]`, config.data);
-        }
-      }
+    const fullUrl = `${config.baseURL || ''}${config.url || ''}`;
+    const method = (config.method || 'GET').toUpperCase();
+
+    console.log(`==================== [API REQUEST START] ====================`);
+    console.log(`METHOD & URL : ${method} ${fullUrl}`);
+    if (config.params && Object.keys(config.params).length > 0) {
+      console.log(`QUERY PARAMS :`, JSON.stringify(config.params, null, 2));
     }
+    if (token) {
+      console.log(`AUTH TOKEN   : Bearer ${token.substring(0, 15)}...`);
+    }
+    if (config.data) {
+      console.log(`REQUEST PAYLOAD :`, JSON.stringify(safeJsonParse(config.data), null, 2));
+    } else {
+      console.log(`REQUEST PAYLOAD : [NO PAYLOAD / GET REQUEST]`);
+    }
+    console.log(`============================================================`);
+
     return config;
   },
   (error) => {
@@ -48,26 +60,45 @@ apiClient.interceptors.request.use(
 // Response Interceptor
 apiClient.interceptors.response.use(
   (response) => {
-    // API LOGGING
-    if (__DEV__) {
-      console.log(`[API RESPONSE] ${response.status} ${response.config.url}`, response.data);
-    }
+    const fullUrl = `${response.config.baseURL || ''}${response.config.url || ''}`;
+    const method = (response.config.method || 'GET').toUpperCase();
+
+    console.log(`==================== [API RESPONSE SUCCESS] ====================`);
+    console.log(`STATUS & URL : ${response.status} ${method} ${fullUrl}`);
+    console.log(`RESPONSE DATA:`, JSON.stringify(response.data, null, 2));
+    console.log(`==================================================================`);
+
     return response;
   },
   (error) => {
-    // API LOGGING
-    console.error(`[API ERROR] ${error.response?.status} ${error.config?.url}`, JSON.stringify(error.response?.data, null, 2) || error.message);
+    const fullUrl = `${error.config?.baseURL || ''}${error.config?.url || ''}`;
+    const method = (error.config?.method || 'GET').toUpperCase();
+    const status = error.response?.status || 'NO_STATUS';
+    const responseData = error.response?.data;
+
+    console.log(`==================== [API RESPONSE ERROR] ====================`);
+    console.log(`STATUS & URL : ${status} ${method} ${fullUrl}`);
+    console.log(`ERROR DATA   :`, responseData ? JSON.stringify(responseData, null, 2) : error.message);
+    console.log(`=================================================================`);
 
     const requestUrl = error.config?.url || '';
     const isAuthEndpoint = requestUrl.includes('/login') || requestUrl.includes('/auth') || requestUrl.includes('/register');
 
-    if (error.response && error.response.status === 401 && !isAuthEndpoint) {
+    const isUserNotFound = (status === 404 || status === 401) && (
+      responseData?.message === 'User not found' ||
+      responseData?.message?.toLowerCase()?.includes('user not found') ||
+      requestUrl.includes('/users/profile') ||
+      requestUrl.includes('/providers/profile')
+    );
+
+    if (error.response && (status === 401 || isUserNotFound) && !isAuthEndpoint) {
       const { store } = require('../redux/store');
       const state = store.getState();
 
       if (state.auth.isAuthenticated) {
         try {
-          const { removeFCMListeners } = require('./fcmService');
+          const { removeFCMListeners, clearFCMToken } = require('./fcmService');
+          clearFCMToken().catch(() => {});
           removeFCMListeners();
         } catch (fcmErr) {
           console.error('[API CLIENT] Error removing FCM listeners:', fcmErr);
@@ -78,9 +109,9 @@ apiClient.interceptors.response.use(
         try {
           const { showMessage } = require('react-native-flash-message');
           showMessage({
-            message: "Session Expired",
-            description: "Your session has expired. Please log in again.",
-            type: "warning",
+            message: isUserNotFound ? "Account Not Found" : "Session Expired",
+            description: isUserNotFound ? "User account not found. Redirecting to login." : "Your session has expired. Please log in again.",
+            type: "danger",
             duration: 3000,
           });
         } catch (msgErr) {
@@ -92,7 +123,7 @@ apiClient.interceptors.response.use(
           if (navigationRef.isReady()) {
             navigationRef.reset({
               index: 0,
-              routes: [{ name: 'ChooseRole' }],
+              routes: [{ name: 'Login' }],
             });
           }
         } catch (navErr) {

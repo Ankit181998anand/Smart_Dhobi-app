@@ -4,7 +4,7 @@ import { NavigationContainer, createNavigationContainerRef } from '@react-naviga
 import StackNavigator from './StackNavigator';
 import { useSelector } from 'react-redux';
 import { RootState } from '../redux/store';
-import { initFCM, removeFCMListeners } from '../services/fcmService';
+import { initFCM, removeFCMListeners, setMainAppReady, consumePendingNotification, handleNotificationClick } from '../services/fcmService';
 
 export const navigationRef = createNavigationContainerRef();
 
@@ -17,17 +17,23 @@ const AppNavigator = () => {
     } else {
       removeFCMListeners();
     }
-
-    return () => {
-      removeFCMListeners();
-    };
   }, [isAuthenticated]);
 
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={() => {
+        setMainAppReady(true);
+        const pending = consumePendingNotification();
+        if (pending) {
+          handleNotificationClick(pending);
+        }
+      }}
+    >
       <StackNavigator />
     </NavigationContainer>
   );
 };
+
 
 export default AppNavigator;

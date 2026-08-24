@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState, useMemo } from "react";
 import { OrdersScreenProps } from "../../../navigations/types";
-import { ActivityIndicator, FlatList, RefreshControl, SafeAreaView, StatusBar, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, FlatList, Platform, RefreshControl, SafeAreaView, StatusBar, Text, TouchableOpacity, View } from "react-native";
 import styles from "./style";
 import { SvgXml } from "react-native-svg";
 import { SVG_ICON } from "../../../assets/Svg/svgIcon";
@@ -13,9 +13,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused } from "@react-navigation/native";
 import { Order } from "../../../types";
 import moment from "moment";
+import NoConnectionView from "../../../components/NoConnectionView";
+import useNetworkStatus from "../../../hooks/useNetworkStatus";
 
 type DateFilterType = 'all' | 'today' | 'week' | 'month' | 'last_month';
-type StatusFilterType = 'all' | 'pending' | 'delivered' | 'cancelled';
+type StatusFilterType = 'all' | 'pending' | 'ready' | 'completed' | 'cancelled';
 
 const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
     const { type } = route.params;
@@ -43,17 +45,20 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
 
     const statusOptions: { id: StatusFilterType; label: string }[] = [
         { id: 'all', label: 'All Status' },
-        { id: 'pending', label: 'Pending / Active' },
-        { id: 'delivered', label: 'Delivered' },
+        { id: 'pending', label: 'Pending' },
+        { id: 'ready', label: 'Ready' },
+        { id: 'completed', label: 'Completed' },
         { id: 'cancelled', label: 'Cancelled' },
     ];
 
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
+    const [hasError, setHasError] = useState(false);
 
     const fetchOrders = useCallback(async (pageNum = 1, isRefresh = false) => {
         try {
+            setHasError(false);
             if (pageNum === 1) {
                 setLoading(true);
             } else {
@@ -102,12 +107,16 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
             setPage(pageNum);
         } catch (error) {
             console.error("[ORDERS SCREEN] Fetch orders error:", error);
+            setHasError(true);
         } finally {
             setLoading(false);
             setRefreshing(false);
             setLoadingMore(false);
         }
     }, [type, user?._id, user?.mainUserId, user?.role]);
+
+    const handleRefreshOrders = useCallback(() => fetchOrders(1, true), [fetchOrders]);
+    const { isOffline } = useNetworkStatus(handleRefreshOrders);
 
     useEffect(() => {
         if (isFocused) {
@@ -147,13 +156,15 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
 
             // 2. Status Filter
             if (statusFilter !== 'all') {
-                const s = item.status?.toLowerCase() || '';
+                const s = item.status ? String(item.status).toLowerCase().trim() : '';
                 if (statusFilter === 'pending') {
-                    if (!['pending', 'accepted', 'in_progress', 'ready'].includes(s)) return false;
-                } else if (statusFilter === 'delivered') {
-                    if (!['delivered', 'completed'].includes(s)) return false;
+                    if (s !== 'pending') return false;
+                } else if (statusFilter === 'ready') {
+                    if (s !== 'ready') return false;
+                } else if (statusFilter === 'completed') {
+                    if (!['completed', 'delivered'].includes(s)) return false;
                 } else if (statusFilter === 'cancelled') {
-                    if (s !== 'cancelled') return false;
+                    if (!['cancelled', 'rejected'].includes(s)) return false;
                 }
             }
 
@@ -167,8 +178,10 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
         const statusColors: Record<string, string> = {
             'pending': COLORS.AMBER_500,
             'accepted': COLORS.BLUE_500,
+            'in_progress': COLORS.BLUE_600,
             'ready': COLORS.PURPLE_500,
             'delivered': COLORS.GREEN_500,
+            'completed': COLORS.GREEN_600,
             'cancelled': COLORS.RED,
         };
 
@@ -237,7 +250,7 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
     };
 
     return (
-        <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
+        <SafeAreaView style={[styles.container, { paddingTop: Math.max(insets.top, Platform.OS === 'ios' ? 50 : 20) }]}>
             <Header
                 title={type === 'dhobi' ? 'Service Orders' : 'My Laundry Orders'}
                 isRightIcon
@@ -350,7 +363,16 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
                 )}
             </View>
 
-            {loading && !refreshing ? (
+            {isOffline ? (
+                <NoConnectionView onRetry={handleRefreshOrders} style={{ flex: 1, paddingVertical: 40 }} />
+            ) : hasError && !filteredOrders.length ? (
+                <NoConnectionView
+                    title="Failed to load orders"
+                    subtitle="Something went wrong while fetching your orders. Please try again."
+                    onRetry={handleRefreshOrders}
+                    style={{ flex: 1, paddingVertical: 40 }}
+                />
+            ) : loading && !refreshing ? (
                 <View style={styles.loadingContainer}>
                     <ActivityIndicator size="large" color={COLORS.PRIMARY} />
                     <Text style={styles.loadingText}>Fetching orders...</Text>

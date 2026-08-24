@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
     View,
     Text,
@@ -10,6 +10,7 @@ import {
     StatusBar,
     RefreshControl,
     TextInput,
+    Platform,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -22,8 +23,11 @@ import { SVG_ICON } from '../../../assets/Svg/svgIcon';
 import Header from '../../../components/Header';
 import GradientButton from '../../../components/GradientButton';
 import { Provider } from '../../../types';
-import { requestAndFetchLocation, getAddressFromCoordinates, LocationResult } from '../../../utils/locationHelper';
+import { requestAndFetchLocation, getDetailedAddressFromCoordinates, LocationResult } from '../../../utils/locationHelper';
 import { calculatePriceWithCommission } from '../../../utils/priceHelper';
+
+import NoConnectionView from '../../../components/NoConnectionView';
+import useNetworkStatus from '../../../hooks/useNetworkStatus';
 
 const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
     const R = 6371; // km
@@ -43,13 +47,16 @@ const AllVendorsScreen = () => {
 
     const [isLoading, setIsLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [hasError, setHasError] = useState(false);
     const [providers, setProviders] = useState<Provider[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
 
     // Location & Radius Filter States
-    const [maxDistance, setMaxDistance] = useState<number | 'All'>('All');
+    const [searchType, setSearchType] = useState<'nearby' | 'city' | 'all'>('nearby');
+    const [maxDistance, setMaxDistance] = useState<number | 'All'>(5);
     const [showDistanceDropdown, setShowDistanceDropdown] = useState(false);
     const [userCoords, setUserCoords] = useState<{ lat: number, lon: number } | null>(null);
+    const [userCity, setUserCity] = useState<string>('');
     const [detectedAddress, setDetectedAddress] = useState<string>('');
     const [locLoading, setLocLoading] = useState(false);
 
@@ -58,28 +65,33 @@ const AllVendorsScreen = () => {
     const fetchAllProviders = useCallback(async () => {
         try {
             setIsLoading(true);
+            setHasError(false);
             const response = await providerService.getAll({ limit: 100 });
             const list = response.data || response.providers || [];
             setProviders(list);
         } catch (error) {
             console.error("Fetch all vendors error:", error);
+            setHasError(true);
         } finally {
             setIsLoading(false);
             setRefreshing(false);
         }
     }, []);
 
-    const handleDetectLocation = async () => {
+    const { isOffline } = useNetworkStatus(fetchAllProviders);
+
+    const handleDetectLocation = useCallback(async () => {
         try {
             setLocLoading(true);
             const result: LocationResult = await requestAndFetchLocation();
             if (result.coords) {
                 const { latitude, longitude } = result.coords;
                 setUserCoords({ lat: latitude, lon: longitude });
-                const address = await getAddressFromCoordinates(latitude, longitude);
-                setDetectedAddress(address);
+                const detailed = await getDetailedAddressFromCoordinates(latitude, longitude);
+                setDetectedAddress(detailed.displayName);
+                setUserCity(detailed.city);
                 if (maxDistance === 'All') {
-                    setMaxDistance(10);
+                    setMaxDistance(5);
                 }
             }
         } catch (error) {
@@ -87,12 +99,14 @@ const AllVendorsScreen = () => {
         } finally {
             setLocLoading(false);
         }
-    };
+    }, [maxDistance]);
 
     const handleClearLocation = () => {
         setUserCoords(null);
+        setUserCity('');
         setDetectedAddress('');
         setMaxDistance('All');
+        setSearchType('all');
     };
 
     const handleSelectDistance = (opt: number | 'All') => {
@@ -103,16 +117,22 @@ const AllVendorsScreen = () => {
         }
     };
 
+    const initialLocFetchedRef = useRef(false);
+
     useEffect(() => {
         fetchAllProviders();
-    }, [fetchAllProviders]);
+        if (!initialLocFetchedRef.current) {
+            initialLocFetchedRef.current = true;
+            handleDetectLocation();
+        }
+    }, [fetchAllProviders, handleDetectLocation]);
 
     const onRefresh = () => {
         setRefreshing(true);
         fetchAllProviders();
     };
 
-    const filteredAndSortedProviders = useMemo(() => {
+    const { filteredProviders } = useMemo(() => {
         let result = [...providers];
 
         // 1. Filter by search query if typed
@@ -127,45 +147,107 @@ const AllVendorsScreen = () => {
             });
         }
 
-        // 2. Filter & Sort by location proximity if detected and distance is numeric
+        // 2. Search Type = 'all' or maxDistance = 'All'
+        if (searchType === 'all' || maxDistance === 'All') {
+            if (userCoords) {
+                result.sort((a, b) => {
+                    const coordsA = a.location?.coordinates;
+                    const coordsB = b.location?.coordinates;
+                    const hasA = Array.isArray(coordsA) && coordsA.length === 2;
+                    const hasB = Array.isArray(coordsB) && coordsB.length === 2;
+                    if (!hasA && !hasB) return 0;
+                    if (!hasA) return 1;
+                    if (!hasB) return -1;
+                    const distA = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, coordsA![1], coordsA![0]));
+                    const distB = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, coordsB![1], coordsB![0]));
+                    return distA - distB;
+                });
+            }
+            return { filteredProviders: result, activeSearchMetaMode: 'none' as const };
+        }
+
+        const cityLower = userCity ? userCity.toLowerCase().trim() : '';
+
+        // 3. Search Type = 'city' (Whole City search)
+        if (searchType === 'city') {
+            if (cityLower) {
+                result = result.filter(p => {
+                    const dhobiAddress = (p.address || '').toLowerCase();
+                    const dhobiServiceArea = (p.serviceAreas || '').toLowerCase();
+                    return dhobiAddress.includes(cityLower) || dhobiServiceArea.includes(cityLower);
+                });
+            }
+            if (userCoords) {
+                result.sort((a, b) => {
+                    const coordsA = a.location?.coordinates;
+                    const coordsB = b.location?.coordinates;
+                    const hasA = Array.isArray(coordsA) && coordsA.length === 2;
+                    const hasB = Array.isArray(coordsB) && coordsB.length === 2;
+                    if (!hasA && !hasB) return 0;
+                    if (!hasA) return 1;
+                    if (!hasB) return -1;
+                    const distA = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, coordsA![1], coordsA![0]));
+                    const distB = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, coordsB![1], coordsB![0]));
+                    return distA - distB;
+                });
+            }
+            return { filteredProviders: result, activeSearchMetaMode: 'city' as const };
+        }
+
+        // 4. Search Type = 'nearby' (Nearby radius distance search)
         if (userCoords && typeof maxDistance === 'number') {
-            // Strictly filter by maxDistance radius
-            result = result.filter(p => {
+            const nearbyList = result.filter(p => {
                 const coords = p.location?.coordinates;
-                if (!Array.isArray(coords) || coords.length !== 2) return false;
+                const hasCoords = Array.isArray(coords) && coords.length === 2;
+                if (!hasCoords) return false;
                 const distance = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, coords[1], coords[0]));
                 return distance <= maxDistance;
             });
 
-            // Sort closest first
-            result.sort((a, b) => {
-                const coordsA = a.location?.coordinates;
-                const coordsB = b.location?.coordinates;
-                const distA = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, coordsA![1], coordsA![0]));
-                const distB = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, coordsB![1], coordsB![0]));
-                return distA - distB;
-            });
-        } else if (userCoords) {
-            // Sort closest first without filtering out providers
-            result.sort((a, b) => {
-                const coordsA = a.location?.coordinates;
-                const coordsB = b.location?.coordinates;
-                const hasA = Array.isArray(coordsA) && coordsA.length === 2;
-                const hasB = Array.isArray(coordsB) && coordsB.length === 2;
-                if (!hasA && !hasB) return 0;
-                if (!hasA) return 1;
-                if (!hasB) return -1;
-                const distA = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, coordsA![1], coordsA![0]));
-                const distB = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, coordsB![1], coordsB![0]));
-                return distA - distB;
-            });
+            if (nearbyList.length > 0) {
+                nearbyList.sort((a, b) => {
+                    const distA = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, a.location!.coordinates[1], a.location!.coordinates[0]));
+                    const distB = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, b.location!.coordinates[1], b.location!.coordinates[0]));
+                    return distA - distB;
+                });
+                return { filteredProviders: nearbyList, activeSearchMetaMode: 'nearby' as const };
+            }
+
+            // City Fallback if no dhobis found nearby within selected radius
+            if (cityLower) {
+                const cityList = result.filter(p => {
+                    const dhobiAddress = (p.address || '').toLowerCase();
+                    const dhobiServiceArea = (p.serviceAreas || '').toLowerCase();
+                    return dhobiAddress.includes(cityLower) || dhobiServiceArea.includes(cityLower);
+                });
+
+                if (cityList.length > 0) {
+                    cityList.sort((a, b) => {
+                        const coordsA = a.location?.coordinates;
+                        const coordsB = b.location?.coordinates;
+                        const hasA = Array.isArray(coordsA) && coordsA.length === 2;
+                        const hasB = Array.isArray(coordsB) && coordsB.length === 2;
+                        if (!hasA && !hasB) return 0;
+                        if (!hasA) return 1;
+                        if (!hasB) return -1;
+                        const distA = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, coordsA![1], coordsA![0]));
+                        const distB = parseFloat(calculateDistance(userCoords.lat, userCoords.lon, coordsB![1], coordsB![0]));
+                        return distA - distB;
+                    });
+                    return { filteredProviders: cityList, activeSearchMetaMode: 'city-fallback' as const };
+                }
+            }
+
+            return { filteredProviders: [], activeSearchMetaMode: 'nearby' as const };
         }
 
-        return result;
-    }, [providers, searchQuery, userCoords, maxDistance]);
+        return { filteredProviders: result, activeSearchMetaMode: 'none' as const };
+    }, [providers, searchQuery, userCoords, userCity, searchType, maxDistance]);
+
+    const filteredAndSortedProviders = filteredProviders;
 
     return (
-        <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
+        <SafeAreaView style={[styles.container, { paddingTop: Math.max(insets.top, Platform.OS === 'ios' ? 50 : 20) }]}>
             <StatusBar barStyle="dark-content" backgroundColor={COLORS.WHITE} />
             <Header
                 title="All Laundry Partners"
@@ -183,7 +265,8 @@ const AllVendorsScreen = () => {
                         placeholder="Search by dhobi name, area or service..."
                         placeholderTextColor={COLORS.GRAY_400}
                         value={searchQuery}
-                        onChangeText={setSearchQuery}
+                        onChangeText={(text) => setSearchQuery(text.replace(/^\s+/, ''))}
+                        maxLength={60}
                         clearButtonMode="while-editing"
                     />
                 </View>
@@ -237,14 +320,14 @@ const AllVendorsScreen = () => {
 
                     {userCoords && (
                         <TouchableOpacity onPress={handleClearLocation} style={styles.removeFilterBtn}>
-                            <Text style={styles.removeFilterText}>✕ Remove Filter</Text>
+                            <Text style={styles.removeFilterText}>Remove Filter</Text>
                         </TouchableOpacity>
                     )}
                 </View>
 
                 {detectedAddress ? (
                     <Text style={styles.locationAddressText}>
-                        📍 {detectedAddress}
+                        {detectedAddress}
                     </Text>
                 ) : null}
             </View>
@@ -266,12 +349,21 @@ const AllVendorsScreen = () => {
                         </Text>
                         {userCoords ? (
                             <TouchableOpacity onPress={handleClearLocation}>
-                                <Text style={styles.showAllBadge}>Show All (9)</Text>
+                                <Text style={styles.showAllBadge}>Show All ({providers.length})</Text>
                             </TouchableOpacity>
                         ) : null}
                     </View>
 
-                    {filteredAndSortedProviders.length > 0 ? (
+                    {isOffline ? (
+                        <NoConnectionView onRetry={fetchAllProviders} style={{ paddingVertical: 40 }} />
+                    ) : hasError && !filteredAndSortedProviders.length ? (
+                        <NoConnectionView
+                            title="Failed to load partners"
+                            subtitle="Something went wrong while fetching partners. Please try again."
+                            onRetry={fetchAllProviders}
+                            style={{ paddingVertical: 40 }}
+                        />
+                    ) : filteredAndSortedProviders.length > 0 ? (
                         filteredAndSortedProviders.map((p) => {
                             const hasCoords = p.location?.coordinates && Array.isArray(p.location.coordinates) && p.location.coordinates.length === 2;
                             const distance = (userCoords && hasCoords)
@@ -419,15 +511,17 @@ const styles = StyleSheet.create({
     locationBtn: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#F3E8FF',
-        paddingHorizontal: 10,
-        paddingVertical: 6,
+        backgroundColor: '#FAF5FF',
+        paddingHorizontal: 12,
+        paddingVertical: 7,
         borderRadius: 20,
+        borderWidth: 1,
+        borderColor: '#E9D5FF',
     },
     locationBtnText: {
         fontSize: 12,
-        fontFamily: FONT_FAMILY_SEMIBOLD,
-        color: COLORS.PURPLE_600,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
+        color: COLORS.PURPLE_700,
         marginLeft: 4,
     },
     dropdownWrapper: {
@@ -437,32 +531,34 @@ const styles = StyleSheet.create({
     picker: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: COLORS.GRAY_100,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
+        backgroundColor: '#F8FAFC',
+        paddingHorizontal: 12,
+        paddingVertical: 7,
         borderRadius: 20,
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
     },
     pickerText: {
         fontSize: 12,
-        fontFamily: FONT_FAMILY_SEMIBOLD,
-        color: COLORS.GRAY_700,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
+        color: '#334155',
     },
     dropdownMenu: {
         position: 'absolute',
-        top: 36,
+        top: 38,
         right: 0,
         backgroundColor: COLORS.WHITE,
-        borderRadius: 12,
+        borderRadius: 14,
         paddingVertical: 4,
-        width: 100,
-        shadowColor: COLORS.BLACK,
+        width: 110,
+        shadowColor: '#0F172A',
         shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.25,
+        shadowOpacity: 0.15,
         shadowRadius: 10,
         elevation: 25,
         zIndex: 9999,
         borderWidth: 1,
-        borderColor: COLORS.GRAY_200,
+        borderColor: '#E2E8F0',
     },
     dropdownItem: {
         paddingHorizontal: 12,
@@ -474,14 +570,16 @@ const styles = StyleSheet.create({
         color: COLORS.GRAY_700,
     },
     removeFilterBtn: {
-        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-        paddingHorizontal: 10,
-        paddingVertical: 6,
+        backgroundColor: '#FEF2F2',
+        paddingHorizontal: 12,
+        paddingVertical: 7,
         borderRadius: 20,
+        borderWidth: 1,
+        borderColor: '#FCA5A5',
     },
     removeFilterText: {
-        fontSize: 11,
-        fontFamily: FONT_FAMILY_SEMIBOLD,
+        fontSize: 12,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
         color: '#DC2626',
     },
     locationAddressText: {

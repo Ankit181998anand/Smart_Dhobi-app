@@ -9,6 +9,7 @@ import {
     Alert,
     StatusBar,
     ActivityIndicator,
+    Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSelector, useDispatch } from 'react-redux';
@@ -23,6 +24,8 @@ import { CommonActions, useIsFocused } from '@react-navigation/native';
 import { ProfileScreenProps } from '../../../navigations/types';
 import { userService } from '../../../services/userService';
 import { providerService } from '../../../services/providerService';
+import NoConnectionView from '../../../components/NoConnectionView';
+import useNetworkStatus from '../../../hooks/useNetworkStatus';
 
 const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
     const { type } = route.params;
@@ -33,10 +36,12 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
 
     const [profileData, setProfileData] = useState<any>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [hasError, setHasError] = useState(false);
 
     const fetchProfile = useCallback(async () => {
         try {
             setIsLoading(true);
+            setHasError(false);
             if (type === 'dhobi') {
                 const providerId = user?.mainUserId || user?._id || '';
                 const response = await providerService.getProfile(providerId);
@@ -52,10 +57,13 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
             }
         } catch (error) {
             console.error("Profile fetch error:", error);
+            setHasError(true);
         } finally {
             setIsLoading(false);
         }
     }, [type, user?._id, user?.mainUserId, dispatch]);
+
+    const { isOffline } = useNetworkStatus(fetchProfile);
 
     useEffect(() => {
         if (isFocused) {
@@ -135,8 +143,8 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
                 {/* Modern Fluid Header */}
                 <View style={styles.headerWrapper}>
                     <LinearGradient
-                        colors={[COLORS.PURPLE_600, COLORS.PINK_600]}
-                        style={[styles.headerBackground, { paddingTop: insets.top + 10 }]}
+                        colors={['#4F46E5', '#4338CA']}
+                        style={[styles.headerBackground, { paddingTop: Platform.OS === 'android' ? insets.top + 10 : 10 }]}
                         start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
                     >
                         <Text style={styles.headerTitle}>My Profile</Text>
@@ -150,7 +158,18 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
                 </View>
 
                 {/* User Info Section */}
-                <View style={styles.userInfoSection}>
+                {isOffline ? (
+                    <NoConnectionView onRetry={fetchProfile} style={{ paddingVertical: 40 }} />
+                ) : hasError && !profileData ? (
+                    <NoConnectionView
+                        title="Failed to load profile"
+                        subtitle="Something went wrong while fetching your profile. Please try again."
+                        onRetry={fetchProfile}
+                        style={{ paddingVertical: 40 }}
+                    />
+                ) : (
+                    <>
+                        <View style={styles.userInfoSection}>
                     {isLoading && !profileData && !user ? (
                         <ActivityIndicator size="small" color={COLORS.PURPLE_600} style={{ marginBottom: 10 }} />
                     ) : (
@@ -160,13 +179,9 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
                         </>
                     )}
                     <View style={styles.roleBadge}>
-                        <LinearGradient
-                            colors={[COLORS.PURPLE_600, COLORS.PINK_500]}
-                            style={styles.roleBadgeGradient}
-                            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                        >
-                            <Text style={styles.roleText}>{user?.role?.toUpperCase()}</Text>
-                        </LinearGradient>
+                        <View style={styles.roleBadgeGradient}>
+                            <Text style={styles.roleText}>{(user?.role || profileData?.role || 'user').toUpperCase()}</Text>
+                        </View>
                     </View>
                 </View>
 
@@ -177,16 +192,14 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
                         title="Edit Profile"
                         onPress={() => (navigation as any).navigate('EditProfile')}
                     />
-                    {/* <ProfileItem
-                        icon={SVG_ICON.Location_Icon(COLORS.PURPLE_600)}
-                        title="My Addresses"
-                        onPress={() => (navigation as any).navigate('AddressList', { fromCheckout: false })}
-                    /> */}
-                    <ProfileItem
-                        icon={SVG_ICON.secure_Icon(COLORS.PURPLE_600)}
-                        title="Change Password"
-                        onPress={() => (navigation as any).navigate('ChangePassword')}
-                    />
+                    {type !== 'dhobi' && (
+                        <ProfileItem
+                            icon={SVG_ICON.Location_Icon(COLORS.PURPLE_600)}
+                            title="My Addresses"
+                            onPress={() => (navigation as any).navigate('AddressList', { fromCheckout: false })}
+                        />
+                    )}
+
                 </View>
 
                 {type === 'dhobi' && (
@@ -223,6 +236,8 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
                         onPress={() => (navigation as any).navigate('PrivacyPolicy')}
                     />
                 </View>
+                </>
+                )}
 
             </ScrollView>
 
@@ -230,16 +245,12 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
                 <TouchableOpacity
                     style={styles.logoutBtn}
                     onPress={handleLogout}
-                    activeOpacity={0.8}
+                    activeOpacity={0.7}
                 >
-                    <LinearGradient
-                        colors={[COLORS.PURPLE_600, COLORS.PINK_600]}
-                        style={styles.logoutGradient}
-                        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                    >
-                        <SvgXml xml={SVG_ICON.Check_Circle(COLORS.WHITE)} width={20} height={20} />
+                    <View style={styles.logoutGradient}>
+                        <SvgXml xml={SVG_ICON.Logout_Icon('#DC2626')} width={18} height={18} />
                         <Text style={styles.logoutBtnText}>Logout</Text>
-                    </LinearGradient>
+                    </View>
                 </TouchableOpacity>
             </View>
         </SafeAreaView>
@@ -313,14 +324,18 @@ const styles = StyleSheet.create({
         marginTop: 12,
     },
     roleBadgeGradient: {
-        paddingHorizontal: 16,
-        paddingVertical: 6,
+        paddingHorizontal: 14,
+        paddingVertical: 5,
         borderRadius: 20,
+        backgroundColor: '#EEF2FF',
+        borderWidth: 1,
+        borderColor: '#C7D2FE',
     },
     roleText: {
-        color: COLORS.WHITE,
-        fontSize: 12,
+        color: '#4F46E5',
+        fontSize: 11,
         fontFamily: FONT_FAMILY_EXTRABOLD,
+        letterSpacing: 0.5,
     },
     menuSection: {
         paddingHorizontal: 16,
@@ -360,29 +375,28 @@ const styles = StyleSheet.create({
         paddingHorizontal: 20,
         backgroundColor: COLORS.WHITE,
         borderTopWidth: 1,
-        borderTopColor: COLORS.GRAY_50,
-        paddingTop: 15,
+        borderTopColor: COLORS.GRAY_100,
+        paddingTop: 14,
     },
     logoutBtn: {
-        borderRadius: 15,
+        borderRadius: 14,
         overflow: 'hidden',
-        elevation: 4,
-        shadowColor: COLORS.RED,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 8,
     },
     logoutGradient: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        paddingVertical: 15,
+        paddingVertical: 13,
+        borderRadius: 14,
+        backgroundColor: '#FEF2F2',
+        borderWidth: 1.5,
+        borderColor: '#FCA5A5',
     },
     logoutBtnText: {
-        color: COLORS.WHITE,
-        fontSize: 16,
+        color: '#DC2626',
+        fontSize: 15,
         fontFamily: FONT_FAMILY_EXTRABOLD,
-        marginLeft: 10,
+        marginLeft: 8,
     },
 });
 

@@ -9,7 +9,8 @@ import {
     ActivityIndicator,
     StatusBar,
     Alert,
-    Linking
+    Linking,
+    Platform
 } from 'react-native';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -26,6 +27,7 @@ import { Order } from '../../../types';
 import { showMessage } from 'react-native-flash-message';
 import LinearGradient from 'react-native-linear-gradient';
 import moment from 'moment';
+import { WebView } from 'react-native-webview';
 
 type OrderDetailsRouteProp = RouteProp<RootStackParamList, 'OrderDetails'>;
 
@@ -45,12 +47,54 @@ const OrderDetailsScreen = () => {
         try {
             setIsLoading(true);
             console.log("[ORDER DETAILS] Fetching order details & timeline from API for orderId:", orderId);
+
+            let realMongoId = orderId;
+            const isMongoId = /^[0-9a-fA-F]{24}$/.test(orderId);
+
+            if (!isMongoId) {
+                try {
+                    const userId = user?.mainUserId || user?._id || '';
+                    const isDhobi = user?.role === 'dhobi';
+                    const listRes = isDhobi
+                        ? await orderService.getDhobiOrders(userId, { limit: 50 })
+                        : await orderService.getUserOrders(userId, { limit: 50 });
+
+                    const orderList = listRes?.data || [];
+                    const matched = orderList.find((o: any) =>
+                        o._id === orderId ||
+                        o.orderId === orderId ||
+                        (o.orderId && o.orderId.toLowerCase() === orderId.toLowerCase())
+                    );
+
+                    if (matched) {
+                        realMongoId = matched._id;
+                        setOrder(matched);
+                    }
+                } catch (resolveErr) {
+                    console.log("[ORDER DETAILS] Error resolving custom order ID to Mongo ID:", resolveErr);
+                }
+            }
+
             const [response, timelineRes] = await Promise.all([
-                orderService.getDetails(orderId).catch(err => {
+                orderService.getDetails(realMongoId).catch(async (err) => {
                     console.log("[ORDER DETAILS API ERROR]", err?.response?.data || err?.message || err);
+                    if (!isMongoId) return null;
+                    try {
+                        const userId = user?.mainUserId || user?._id || '';
+                        const isDhobi = user?.role === 'dhobi';
+                        const listRes = isDhobi
+                            ? await orderService.getDhobiOrders(userId, { limit: 50 })
+                            : await orderService.getUserOrders(userId, { limit: 50 });
+                        const matched = (listRes?.data || []).find((o: any) =>
+                            o._id === orderId || o.orderId === orderId || (o.orderId && o.orderId.toLowerCase() === orderId.toLowerCase())
+                        );
+                        if (matched) {
+                            return { success: true, message: 'Resolved', data: matched };
+                        }
+                    } catch (e) { }
                     return null;
                 }),
-                orderService.getTimeline(orderId).catch(err => {
+                orderService.getTimeline(realMongoId).catch(err => {
                     console.log("[ORDER TIMELINE FETCH ERROR]", err?.response?.data || err?.message || err);
                     return null;
                 })
@@ -75,7 +119,7 @@ const OrderDetailsScreen = () => {
         } finally {
             setIsLoading(false);
         }
-    }, [orderId]);
+    }, [orderId, user?.mainUserId, user?._id, user?.role]);
 
     useEffect(() => {
         console.log("[ORDER DETAILS] Mounted | Order ID:", orderId, "| User Role:", user?.role);
@@ -184,7 +228,7 @@ const OrderDetailsScreen = () => {
     };
 
     return (
-        <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
+        <SafeAreaView style={[styles.container, { paddingTop: Math.max(insets.top, Platform.OS === 'ios' ? 50 : 20) }]}>
             <StatusBar barStyle="dark-content" />
             <Header
                 title={`Order Details`}
@@ -323,13 +367,10 @@ const OrderDetailsScreen = () => {
                             </View>
                         ))}
 
-                        <LinearGradient
-                            colors={[COLORS.PURPLE_50, COLORS.WHITE]}
-                            style={styles.totalSectionPremium}
-                        >
+                        <View style={styles.totalSectionPremium}>
                             <Text style={styles.totalLabelPremium}>Total Amount</Text>
                             <Text style={styles.totalValuePremium}>₹{order.amount}</Text>
-                        </LinearGradient>
+                        </View>
                     </View>
 
                     {/* Payment Details Card */}
@@ -393,6 +434,142 @@ const OrderDetailsScreen = () => {
                             </View>
                         </View>
                     </View>
+
+                    {/* Pickup & Delivery Map Card */}
+                    {(() => {
+                        const pCoords = (order as any).pickupLocation?.coordinates;
+                        const dCoords = (order as any).deliveryLocation?.coordinates;
+
+                        const pLon = (Array.isArray(pCoords) && pCoords.length === 2 && typeof pCoords[0] === 'number') ? pCoords[0] : 75.135565;
+                        const pLat = (Array.isArray(pCoords) && pCoords.length === 2 && typeof pCoords[1] === 'number') ? pCoords[1] : 21.9401483;
+
+                        const dLon = (Array.isArray(dCoords) && dCoords.length === 2 && typeof dCoords[0] === 'number') ? dCoords[0] : pLon;
+                        const dLat = (Array.isArray(dCoords) && dCoords.length === 2 && typeof dCoords[1] === 'number') ? dCoords[1] : pLat;
+
+                        const getDistanceText = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+                            if (!lat1 || !lon1 || !lat2 || !lon2) return '≈ 0 km apart';
+                            if (lat1 === lat2 && lon1 === lon2) return '≈ 0 km apart';
+                            const R = 6371;
+                            const dLat = (lat2 - lat1) * Math.PI / 180;
+                            const dLon = (lon2 - lon1) * Math.PI / 180;
+                            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+                            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                            const dist = R * c;
+                            return dist < 1 ? `≈ ${Math.round(dist * 1000)} m apart` : `≈ ${dist.toFixed(1)} km apart`;
+                        };
+
+                        return (
+                            <View style={styles.premiumCard}>
+                                <View style={styles.cardHeaderRow}>
+                                    <Text style={styles.cardTitlePremium}>Pickup & Delivery Map</Text>
+                                </View>
+
+                                <View style={{ height: 260, borderRadius: 16, overflow: 'hidden', backgroundColor: COLORS.GRAY_100, marginVertical: 8 }}>
+                                    <WebView
+                                        originWhitelist={['*']}
+                                        source={{
+                                            html: `
+                                                <!DOCTYPE html>
+                                                <html>
+                                                <head>
+                                                    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+                                                    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+                                                    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+                                                    <style>
+                                                        html, body, #map { height: 100%; width: 100%; margin: 0; padding: 0; background: #f3f4f6; }
+                                                        .leaflet-control-attribution { font-size: 9px !important; }
+                                                        .marker-pin {
+                                                            width: 30px;
+                                                            height: 30px;
+                                                            border-radius: 50%;
+                                                            display: flex;
+                                                            align-items: center;
+                                                            justify-content: center;
+                                                            color: white;
+                                                            font-weight: bold;
+                                                            font-size: 13px;
+                                                            font-family: sans-serif;
+                                                            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+                                                            border: 2px solid white;
+                                                        }
+                                                        .pickup-bg { background: #10B981; }
+                                                        .delivery-bg { background: #EF4444; }
+                                                    </style>
+                                                </head>
+                                                <body>
+                                                    <div id="map"></div>
+                                                    <script>
+                                                        var pLat = ${pLat};
+                                                        var pLon = ${pLon};
+                                                        var dLat = ${dLat};
+                                                        var dLon = ${dLon};
+
+                                                        var map = L.map('map', {
+                                                            zoomControl: true,
+                                                            scrollWheelZoom: true,
+                                                            touchZoom: true
+                                                        });
+
+                                                        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                                                            maxZoom: 19,
+                                                            attribution: 'OpenStreetMap'
+                                                        }).addTo(map);
+
+                                                        var pickupIcon = L.divIcon({
+                                                            className: 'marker-pin pickup-bg',
+                                                            html: 'P',
+                                                            iconSize: [30, 30],
+                                                            iconAnchor: [15, 15]
+                                                        });
+
+                                                        var deliveryIcon = L.divIcon({
+                                                            className: 'marker-pin delivery-bg',
+                                                            html: 'D',
+                                                            iconSize: [30, 30],
+                                                            iconAnchor: [15, 15]
+                                                        });
+
+                                                        var pMarker = L.marker([pLat, pLon], { icon: pickupIcon }).addTo(map).bindPopup('<b>Pickup Location</b>');
+                                                        var dMarker = L.marker([dLat, dLon], { icon: deliveryIcon }).addTo(map).bindPopup('<b>Delivery Location</b>');
+
+                                                        if (pLat === dLat && pLon === dLon) {
+                                                            map.setView([pLat, pLon], 14);
+                                                        } else {
+                                                            var group = new L.featureGroup([pMarker, dMarker]);
+                                                            map.fitBounds(group.getBounds().pad(0.3));
+                                                        }
+                                                    </script>
+                                                </body>
+                                                </html>
+                                            `
+                                        }}
+                                        style={{ flex: 1 }}
+                                        nestedScrollEnabled={true}
+                                    />
+                                </View>
+
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, paddingHorizontal: 4 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#10B981' }} />
+                                            <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_600 }}>Pickup</Text>
+                                        </View>
+
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#EF4444' }} />
+                                            <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_600 }}>Delivery</Text>
+                                        </View>
+                                    </View>
+
+                                    <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_500 }}>
+                                        {getDistanceText(pLat, pLon, dLat, dLon)}
+                                    </Text>
+                                </View>
+                            </View>
+                        );
+                    })()}
 
                     {/* Rider Status Card (Only If Real Riders Assigned) */}
                     {(() => {
@@ -674,14 +851,14 @@ const OrderDetailsScreen = () => {
                                                     </Text>
                                                 ) : null}
 
-                                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                                                    <Text style={{ fontSize: 10, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_500 }}>
+                                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                                                    <Text style={{ fontSize: 10, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_500, flexShrink: 1 }}>
                                                         {moment(item.timestamp).format('DD MMM YYYY, hh:mm A')}
                                                     </Text>
                                                     {item.newStatus ? (
-                                                        <View style={{ backgroundColor: COLORS.GRAY_200, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                                                        <View style={{ backgroundColor: COLORS.GRAY_200, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, alignSelf: 'flex-start' }}>
                                                             <Text style={{ fontSize: 9, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_700 }}>
-                                                                STATUS: {item.newStatus.toUpperCase()}
+                                                                STATUS: {item.newStatus.toUpperCase().replace(/_/g, ' ')}
                                                             </Text>
                                                         </View>
                                                     ) : null}
@@ -949,7 +1126,9 @@ const styles = StyleSheet.create({
     },
     totalSectionPremium: {
         marginTop: 15,
-        padding: 15,
+        backgroundColor: COLORS.PURPLE_50,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
         borderRadius: 16,
         flexDirection: 'row',
         justifyContent: 'space-between',
@@ -1038,7 +1217,7 @@ const styles = StyleSheet.create({
         shadowRadius: 10,
     },
     actionGradient: {
-        paddingVertical: 18,
+        height: 54,
         alignItems: 'center',
         justifyContent: 'center',
     },

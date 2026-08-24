@@ -109,8 +109,9 @@ const styles = StyleSheet.create({
     button: {
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'center',
         paddingHorizontal: 13,
-        paddingVertical: 8,
+        height: 38,
         borderRadius: 50,
     },
     buttonText: {

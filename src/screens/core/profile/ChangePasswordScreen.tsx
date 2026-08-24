@@ -83,7 +83,7 @@ const ChangePasswordScreen = ({ navigation }: any) => {
 
     return (
         <SafeAreaView style={styles.container}>
-            <View style={{ height: insets.top, backgroundColor: '#f6f0fc' }} />
+            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: '#f6f0fc' }} />
             <View style={styles.rightSection}>
                 <Header
                     title="Change Password"
@@ -126,8 +126,9 @@ const ChangePasswordScreen = ({ navigation }: any) => {
                                         label="Enter OTP"
                                         placeholder="123456"
                                         value={otp}
-                                        onChangeText={setOtp}
+                                        onChangeText={(text) => setOtp(text.replace(/[^0-9]/g, ''))}
                                         keyboardType="number-pad"
+                                        maxLength={6}
                                         iconSource={SVG_ICON.Check_Circle(COLORS.DarkGray)}
                                     />
 
@@ -136,7 +137,8 @@ const ChangePasswordScreen = ({ navigation }: any) => {
                                         placeholder="••••••••"
                                         isPassword
                                         value={newPassword}
-                                        onChangeText={setNewPassword}
+                                        onChangeText={(text) => setNewPassword(text.replace(/\s+/g, ''))}
+                                        maxLength={32}
                                         iconSource={SVG_ICON.lock_Icon(COLORS.DarkGray)}
                                     />
 
@@ -145,7 +147,8 @@ const ChangePasswordScreen = ({ navigation }: any) => {
                                         placeholder="••••••••"
                                         isPassword
                                         value={confirmPassword}
-                                        onChangeText={setConfirmPassword}
+                                        onChangeText={(text) => setConfirmPassword(text.replace(/\s+/g, ''))}
+                                        maxLength={32}
                                         iconSource={SVG_ICON.lock_Icon(COLORS.DarkGray)}
                                     />
 

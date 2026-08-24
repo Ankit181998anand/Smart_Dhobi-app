@@ -21,11 +21,11 @@ import { passwordRegex } from '../../../utils/validationSchema';
 
 type ResetPasswordScreenProps = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'ResetPassword'>;
-    route: { params: { email: string; otp: string } };
+    route: { params: { mobile?: string; email?: string; otp: string } };
 };
 
 const ResetPasswordScreen = ({ navigation, route }: ResetPasswordScreenProps) => {
-    const { email, otp } = route.params;
+    const { mobile, email, otp } = route.params;
     const insets = useSafeAreaInsets();
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -44,6 +44,7 @@ const ResetPasswordScreen = ({ navigation, route }: ResetPasswordScreenProps) =>
         try {
             setIsLoading(true);
             const response = await authService.resetPassword({
+                mobile,
                 email,
                 otp,
                 newPassword
@@ -64,7 +65,7 @@ const ResetPasswordScreen = ({ navigation, route }: ResetPasswordScreenProps) =>
 
     return (
         <SafeAreaView style={styles.container}>
-            <View style={{ height: insets.top, backgroundColor: '#f6f0fc' }} />
+            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: '#f6f0fc' }} />
             <View style={styles.rightSection}>
                 <Header
                     title="Reset Password"
@@ -86,7 +87,8 @@ const ResetPasswordScreen = ({ navigation, route }: ResetPasswordScreenProps) =>
                                 placeholder="••••••••"
                                 isPassword
                                 value={newPassword}
-                                onChangeText={setNewPassword}
+                                onChangeText={(text) => setNewPassword(text.replace(/\s+/g, ''))}
+                                maxLength={32}
                                 iconSource={SVG_ICON.lock_Icon(COLORS.DarkGray)}
                             />
 
@@ -95,7 +97,8 @@ const ResetPasswordScreen = ({ navigation, route }: ResetPasswordScreenProps) =>
                                 placeholder="••••••••"
                                 isPassword
                                 value={confirmPassword}
-                                onChangeText={setConfirmPassword}
+                                onChangeText={(text) => setConfirmPassword(text.replace(/\s+/g, ''))}
+                                maxLength={32}
                                 iconSource={SVG_ICON.lock_Icon(COLORS.DarkGray)}
                             />
 
