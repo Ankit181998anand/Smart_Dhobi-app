@@ -63,7 +63,6 @@ const NotificationScreen = () => {
             setPage(res.pagination?.page || targetPage);
             setHasNextPage(res.pagination?.hasNextPage ?? false);
         } catch (error) {
-            console.error("Fetch notifications error:", error);
         } finally {
             setIsLoading(false);
             setRefreshing(false);
@@ -75,17 +74,17 @@ const NotificationScreen = () => {
         fetchNotifications(1);
     }, [fetchNotifications]);
 
-    const onRefresh = () => {
+    const onRefresh = useCallback(() => {
         fetchNotifications(1, true);
-    };
+    }, [fetchNotifications]);
 
-    const handleLoadMore = () => {
+    const handleLoadMore = useCallback(() => {
         if (!loadingMore && hasNextPage) {
             fetchNotifications(page + 1);
         }
-    };
+    }, [loadingMore, hasNextPage, fetchNotifications, page]);
 
-    const handleMarkAllRead = async () => {
+    const handleMarkAllRead = useCallback(async () => {
         try {
             await notificationService.markAllAsRead();
             setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
@@ -97,9 +96,9 @@ const NotificationScreen = () => {
         } catch (error) {
             Alert.alert("Error", "Failed to mark notifications as read.");
         }
-    };
+    }, []);
 
-    const handleItemPress = async (item: NotificationItem) => {
+    const handleItemPress = useCallback(async (item: NotificationItem) => {
         if (!item.isRead) {
             try {
                 await notificationService.markAsRead(item._id);
@@ -107,11 +106,9 @@ const NotificationScreen = () => {
                     prev.map(n => (n._id === item._id ? { ...n, isRead: true } : n))
                 );
             } catch (err) {
-                console.error("Mark read error:", err);
             }
         }
 
-        // Extract order ID from top-level item.orderId (object or string), item.data, or regex in message
         let targetOrderId: string | undefined = undefined;
 
         if (item.orderId) {
@@ -132,7 +129,6 @@ const NotificationScreen = () => {
             }
         }
 
-        // Parse order code (e.g. #ORD-MSSINFSW-2BD2182C or ORD-12345) from message string if orderId is null
         if (!targetOrderId && item.message) {
             const match = item.message.match(/#?(ORD-[A-Z0-9-]+)/i);
             if (match && match[1]) {
@@ -145,7 +141,6 @@ const NotificationScreen = () => {
             return;
         }
 
-        // Fallback for order or general notifications
         if (item.type === 'order' || item.type === 'general' || item.message?.toLowerCase().includes('order') || item.message?.toLowerCase().includes('approved') || item.message?.toLowerCase().includes('account')) {
             try {
                 const { store } = require('../../../redux/store');
@@ -158,10 +153,9 @@ const NotificationScreen = () => {
                     params: { type: mappedRole }
                 });
             } catch (navErr) {
-                console.error("Navigation error for notification:", navErr);
             }
         }
-    };
+    }, [navigation]);
 
     const formatTime = (dateStr?: string) => {
         if (!dateStr) return '';
@@ -182,7 +176,7 @@ const NotificationScreen = () => {
 
     const unreadCount = notifications.filter(n => !n.isRead).length;
 
-    const renderItem = ({ item }: { item: NotificationItem }) => {
+    const renderItem = useCallback(({ item }: { item: NotificationItem }) => {
         const displayTitle = item.title || (item.type === 'order' ? 'Order Update' : 'Notification');
 
         return (
@@ -194,7 +188,6 @@ const NotificationScreen = () => {
                     !item.isRead && styles.unreadCard
                 ]}
             >
-                {/* Left Unread Indicator Dot & Icon */}
                 <View style={styles.iconContainer}>
                     <View style={[
                         styles.iconCircle,
@@ -209,7 +202,6 @@ const NotificationScreen = () => {
                     {!item.isRead && <View style={styles.unreadDot} />}
                 </View>
 
-                {/* Notification Text Content */}
                 <View style={styles.contentContainer}>
                     <View style={styles.cardHeader}>
                         <Text style={[styles.itemTitle, !item.isRead && styles.unreadTitle]} numberOfLines={1}>
@@ -223,13 +215,12 @@ const NotificationScreen = () => {
                 </View>
             </TouchableOpacity>
         );
-    };
+    }, [handleItemPress]);
 
     return (
         <SafeAreaView style={[styles.container, { paddingTop: Platform.OS === 'android' ? insets.top : 0 }]}>
             <StatusBar barStyle="dark-content" />
 
-            {/* Top Bar Header */}
             <Header
                 title="Notifications"
                 isLeftIcon
@@ -421,3 +412,4 @@ const styles = StyleSheet.create({
 });
 
 export default NotificationScreen;
+

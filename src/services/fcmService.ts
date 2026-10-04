@@ -33,9 +33,6 @@ export const consumePendingNotification = () => {
     return data;
 };
 
-/**
- * Safe navigation handler when notification is tapped
- */
 export const handleNotificationClick = (data?: Record<string, any>) => {
     try {
         if (!navigationRef.isReady()) {
@@ -69,16 +66,13 @@ export const handleNotificationClick = (data?: Record<string, any>) => {
     }
 };
 
-/**
- * 1. Create Default Notification Channel for Android
- */
 export const createNotificationChannel = async (): Promise<string> => {
     if (Platform.OS === 'android') {
         const channelId = await notifee.createChannel({
             id: DEFAULT_CHANNEL_ID,
             name: 'SmartDhobi Order Notifications',
             importance: AndroidImportance.HIGH,
-            visibility: 1, // PUBLIC on lockscreen
+            visibility: 1,
             sound: 'default',
             vibration: true,
             badge: true,
@@ -88,9 +82,6 @@ export const createNotificationChannel = async (): Promise<string> => {
     return 'default';
 };
 
-/**
- * 2. Request Notification Permissions (iOS & Android 13+)
- */
 export const requestNotificationPermission = async (): Promise<boolean> => {
     try {
         if (Platform.OS === 'android') {
@@ -119,9 +110,6 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
     }
 };
 
-/**
- * Generates a deterministic deduplication ID for a notification.
- */
 const getNotificationDedupeId = (
     remoteMessage: FirebaseMessagingTypes.RemoteMessage,
     title: string,
@@ -145,9 +133,6 @@ const getNotificationDedupeId = (
     return `notif_${Date.now()}`;
 };
 
-/**
- * 3. Display Local Notification using Notifee with deduplication ID
- */
 export const displayLocalNotification = async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
     try {
         await createNotificationChannel();
@@ -204,9 +189,6 @@ export const displayLocalNotification = async (remoteMessage: FirebaseMessagingT
     }
 };
 
-/**
- * 4. Fetch FCM Token and register with Backend API
- */
 export const getAndRegisterFCMToken = async (): Promise<string | null> => {
     try {
         const { store } = require('../redux/store');
@@ -259,10 +241,6 @@ export const getAndRegisterFCMToken = async (): Promise<string | null> => {
     return null;
 };
 
-/**
- * 5. Clear FCM Token from Backend (Call on logout)
- * API: PATCH /api/users/fcm-token with body { "fcmToken": null }
- */
 export const clearFCMToken = async (): Promise<void> => {
     try {
         await notificationService.clearFcmToken().catch((err: any) => {
@@ -275,9 +253,6 @@ export const clearFCMToken = async (): Promise<void> => {
     }
 };
 
-/**
- * 6. Check Initial Notification when app launched from killed state
- */
 export const checkInitialNotification = async () => {
     try {
         const initialFCM = await messaging().getInitialNotification().catch(() => null);
@@ -306,9 +281,6 @@ let unsubscribeTokenRefresh: (() => void) | null = null;
 let unsubscribeNotificationOpenedApp: (() => void) | null = null;
 let unsubscribeNotifeeForeground: (() => void) | null = null;
 
-/**
- * 7. Setup Listeners for Foreground & Background Notifications
- */
 export const setupFCMListeners = () => {
     removeFCMListeners();
 
@@ -316,14 +288,6 @@ export const setupFCMListeners = () => {
     checkInitialNotification();
 
     unsubscribeForeground = messaging().onMessage(async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
-        console.log('====================================================');
-        console.log('🔔 [BACKEND PUSH RECEIVED - FOREGROUND]');
-        console.log('📌 Title:', remoteMessage?.notification?.title || remoteMessage?.data?.title || 'No Title');
-        console.log('💬 Body:', remoteMessage?.notification?.body || remoteMessage?.data?.body || remoteMessage?.data?.message || 'No Body');
-        console.log('📦 Data Payload:', JSON.stringify(remoteMessage?.data, null, 2));
-        console.log('🆔 Message ID:', remoteMessage?.messageId);
-        console.log('====================================================');
-
         const title =
             remoteMessage?.notification?.title ||
             (remoteMessage?.data?.title as string) ||
@@ -348,7 +312,6 @@ export const setupFCMListeners = () => {
     });
 
     unsubscribeTokenRefresh = messaging().onTokenRefresh(async (newToken: string) => {
-        console.log('🔄 [FCM] Token refreshed:', newToken);
         try {
             await notificationService.registerFcmToken(newToken);
             lastSyncedToken = newToken;
@@ -358,13 +321,11 @@ export const setupFCMListeners = () => {
     });
 
     unsubscribeNotificationOpenedApp = messaging().onNotificationOpenedApp((remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
-        console.log('📱 [FCM] Notification opened app from background:', remoteMessage);
         handleNotificationClick(remoteMessage?.data);
     });
 
     unsubscribeNotifeeForeground = notifee.onForegroundEvent(({ type, detail }: Event) => {
         if (type === EventType.PRESS) {
-            console.log('👇 [Notifee] Notification tapped in foreground', detail.notification?.data);
             handleNotificationClick(detail.notification?.data);
         }
     });
@@ -412,13 +373,9 @@ export const initFCM = async (): Promise<void> => {
     await getAndRegisterFCMToken();
 };
 
-/**
- * 8. Background Event Handler for Notifee
- */
 try {
     notifee.onBackgroundEvent(async ({ type, detail }: Event) => {
         if (type === EventType.PRESS) {
-            console.log('👇 [Notifee] Notification tapped in background/killed state', detail.notification?.data);
             const data = detail.notification?.data;
             if (data) {
                 pendingInitialNotification = data;
@@ -435,18 +392,8 @@ try {
     console.log('Notifee background event registration notice:', error);
 }
 
-/**
- * 9. Background Handler for FCM
- */
 try {
     messaging().setBackgroundMessageHandler(async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
-        console.log('====================================================');
-        console.log('🌙 [BACKEND PUSH RECEIVED - BACKGROUND/KILLED STATE]');
-        console.log('📌 Title:', remoteMessage?.notification?.title || remoteMessage?.data?.title || 'No Title');
-        console.log('💬 Body:', remoteMessage?.notification?.body || remoteMessage?.data?.body || remoteMessage?.data?.message || 'No Body');
-        console.log('📦 Data Payload:', JSON.stringify(remoteMessage?.data, null, 2));
-        console.log('🆔 Message ID:', remoteMessage?.messageId);
-        console.log('====================================================');
         if (!remoteMessage.notification) {
             await displayLocalNotification(remoteMessage);
         }
@@ -480,4 +427,5 @@ export const testLocalNotification = async () => {
         },
     } as any);
 };
+
 

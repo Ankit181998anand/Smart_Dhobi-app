@@ -66,16 +66,19 @@ const BottomTabNavigator = ({ route }: BottomTabNavigatorProps) => {
         name="Dashboard"
         initialParams={{ type }}
         component={DashBoardScreen}
+        options={{ tabBarLabel: 'Dashboard' }}
       />
       <Tab.Screen
         name="Orders"
         initialParams={{ type }}
         component={OrdersScreen}
+        options={{ tabBarLabel: type === 'rider' ? 'My Tasks' : type === 'dhobi' ? 'Orders' : 'My Orders' }}
       />
       <Tab.Screen
         name="Profile"
         initialParams={{ type }}
         component={ProfileScreen}
+        options={{ tabBarLabel: 'Profile' }}
       />
     </Tab.Navigator>
   );

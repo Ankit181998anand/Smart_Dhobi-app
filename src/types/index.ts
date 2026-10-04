@@ -3,7 +3,7 @@ export interface User {
   name: string;
   email: string;
   mobile: string;
-  role: 'user' | 'dhobi' | 'admin';
+  role: 'user' | 'customer' | 'dhobi' | 'rider' | 'admin';
   mainUserId?: string;
   serviceAreas?: string;
   profilePicture?: string;
@@ -97,10 +97,15 @@ export interface Order {
 
 export interface Analytics {
   totalOrders: number;
+  pendingOrders?: number;
   completedOrders: number;
-  cancelledOrders: number;
-  totalEarnings: number;
+  cancelledOrders?: number;
+  totalEarnings?: number;
+  totalRevenue?: number;
+  monthlyRevenue?: number | any[];
   rating: number;
+  ordersCompleted?: number;
+  activeServices?: number;
   statusBreakdown?: {
     pending?: number;
     accepted?: number;
@@ -109,7 +114,6 @@ export interface Analytics {
     delivered?: number;
     cancelled?: number;
   };
-  monthlyRevenue?: any[];
 }
 
 export interface Address {
@@ -127,10 +131,94 @@ export interface SavedAddress {
   contactMobile?: string;
   location: {
     type?: string;
-    coordinates: [number, number]; // [longitude, latitude]
+    coordinates: [number, number];
   };
   isDefault: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
+
+export interface RiderProfile {
+  _id: string;
+  riderId?: number;
+  userId?: string | User;
+  name: string;
+  email: string;
+  mobile: string;
+  address?: string;
+  serviceAreas?: string;
+  location?: {
+    type?: string;
+    coordinates: number[];
+  };
+  vehicleType?: 'bike' | 'scooter' | 'ev' | 'other' | string;
+  vehicleNumber?: string;
+  licenseNumber?: string;
+  rating?: number;
+  deliveriesCompleted?: number;
+  isApproved?: 'pending' | 'approved' | 'rejected' | string;
+  isActive?: boolean;
+  isAvailable?: boolean;
+  isDefault?: boolean;
+  workingDays?: number[];
+  workingHours?: {
+    start: string;
+    end: string;
+  };
+  documents?: {
+    licenseImage?: string;
+    vehicleImage?: string;
+    rcDocument?: string;
+    insuranceDoc?: string;
+  };
+  joinDate?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface RiderTask {
+  taskType: 'pickup' | 'delivery';
+  orderId: string;
+  orderCode: string;
+  from: string;
+  fromLocation?: {
+    type: string;
+    coordinates: number[];
+  };
+  to: string;
+  toLocation?: {
+    type: string;
+    coordinates: number[];
+  };
+  customerName?: string;
+  customerMobile?: string;
+  userName?: string;
+  userMobile?: string;
+  name?: string;
+  mobile?: string;
+  phone?: string;
+  dhobiName?: string;
+  dhobiMobile?: string;
+  status: 'assigned' | 'arrived' | 'picked_up' | 'dropped_at_dhobi' | 'picked_up_from_dhobi' | 'delivered';
+  assignedAt?: string;
+  response: 'pending' | 'accepted' | 'declined';
+  respondedAt?: string | null;
+  scheduledAt?: string;
+  pickupTime?: string;
+  deliveryTime?: string;
+  orderStatus: string;
+  itemCount: number;
+}
+
+export interface RiderAnalytics {
+  totalTasksAssigned: number;
+  totalTasksCompleted: number;
+  pickupsAssigned: number;
+  pickupsDone: number;
+  deliveriesAssigned: number;
+  deliveriesDone: number;
+  rating: number;
+  deliveriesCompleted: number;
+}
+
 

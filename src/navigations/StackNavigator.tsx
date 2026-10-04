@@ -25,6 +25,10 @@ import VerifyOTPScreen from '../screens/auth/verifyOtp/verifyOtpScreen';
 import ForgotPasswordScreen from '../screens/auth/forgotPassword/forgotPasswordScreen';
 import ResetPasswordScreen from '../screens/auth/resetPassword/resetPasswordScreen';
 
+import RiderScheduleScreen from '../screens/core/rider/riderScheduleScreen';
+import RiderDocumentsScreen from '../screens/core/rider/riderDocumentsScreen';
+import RiderOrderHistoryScreen from '../screens/core/rider/riderOrderHistoryScreen';
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const StackNavigator = () => {
@@ -52,6 +56,9 @@ const StackNavigator = () => {
       <Stack.Screen name="TermsOfService" component={TermsOfServiceScreen} />
       <Stack.Screen name="ContactUs" component={ContactUsScreen} />
       <Stack.Screen name="Notification" component={NotificationScreen} />
+      <Stack.Screen name="RiderSchedule" component={RiderScheduleScreen} />
+      <Stack.Screen name="RiderDocuments" component={RiderDocumentsScreen} />
+      <Stack.Screen name="RiderOrderHistory" component={RiderOrderHistoryScreen} />
     </Stack.Navigator>
   );
 };

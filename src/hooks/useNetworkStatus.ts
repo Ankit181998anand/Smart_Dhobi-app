@@ -13,14 +13,10 @@ export const useNetworkStatus = (onReconnect?: () => void) => {
         });
 
         const unsubscribe = NetInfo.addEventListener((state) => {
-            console.log('[NETINFO STATE]', state.type, 'isConnected:', state.isConnected, 'isInternetReachable:', state.isInternetReachable);
-            // Device is only offline when NOT connected to any network (Wi-Fi or Mobile Data)
             const offline = state.isConnected === false;
             setIsOffline(offline);
 
-            // Auto-recovery trigger when transitioning from offline -> online
             if (wasOfflineRef.current && !offline) {
-                console.log('[AUTO-RECOVERY] Network restored! Triggering automatic data refresh...');
                 if (onReconnect) {
                     onReconnect();
                 }
@@ -38,3 +34,4 @@ export const useNetworkStatus = (onReconnect?: () => void) => {
 };
 
 export default useNetworkStatus;
+

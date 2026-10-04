@@ -24,6 +24,7 @@ import { CommonActions, useIsFocused } from '@react-navigation/native';
 import { ProfileScreenProps } from '../../../navigations/types';
 import { userService } from '../../../services/userService';
 import { providerService } from '../../../services/providerService';
+import { riderService } from '../../../services/riderService';
 import NoConnectionView from '../../../components/NoConnectionView';
 import useNetworkStatus from '../../../hooks/useNetworkStatus';
 
@@ -42,7 +43,11 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
         try {
             setIsLoading(true);
             setHasError(false);
-            if (type === 'dhobi') {
+            if (type === 'rider') {
+                const riderId = user?.mainUserId || user?._id || '';
+                const response = await riderService.getProfile(riderId);
+                setProfileData(response.data);
+            } else if (type === 'dhobi') {
                 const providerId = user?.mainUserId || user?._id || '';
                 const response = await providerService.getProfile(providerId);
                 const providerData = (response.data || response.provider || response) as any;
@@ -192,7 +197,7 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
                         title="Edit Profile"
                         onPress={() => (navigation as any).navigate('EditProfile')}
                     />
-                    {type !== 'dhobi' && (
+                    {type !== 'dhobi' && type !== 'rider' && (
                         <ProfileItem
                             icon={SVG_ICON.Location_Icon(COLORS.PURPLE_600)}
                             title="My Addresses"
@@ -202,6 +207,27 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
 
                 </View>
 
+                {type === 'rider' && (
+                    <View style={styles.menuSection}>
+                        <Text style={styles.sectionTitle}>Rider Management</Text>
+                        <ProfileItem
+                            icon={SVG_ICON.Calendar_Icon(COLORS.PURPLE_600)}
+                            title="Working Schedule"
+                            onPress={() => (navigation as any).navigate('RiderSchedule')}
+                        />
+                        <ProfileItem
+                            icon={SVG_ICON.Document_Icon(COLORS.BLUE_600)}
+                            title="KYC & Vehicle Documents"
+                            onPress={() => (navigation as any).navigate('RiderDocuments')}
+                        />
+                        <ProfileItem
+                            icon={SVG_ICON.Orders_Icon(COLORS.AMBER_600)}
+                            title="Order & Trip History"
+                            onPress={() => (navigation as any).navigate('RiderOrderHistory')}
+                        />
+                    </View>
+                )}
+
                 {type === 'dhobi' && (
                     <View style={styles.menuSection}>
                         <Text style={styles.sectionTitle}>Business Info</Text>
@@ -210,11 +236,6 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
                             title="Service Management"
                             onPress={() => (navigation as any).navigate('ManageServices')}
                         />
-                        {/* <ProfileItem
-                            icon={SVG_ICON.Star_Icon(COLORS.BLUE_600)}
-                            title="Earnings & Analytics"
-                            onPress={() => { }}
-                        /> */}
                     </View>
                 )}
 

@@ -44,7 +44,6 @@ const styles = StyleSheet.create({
     },
     loginLink: {
         fontSize: 13,
-        // color: '#8B5CF6',
         color: '#8f00ff',
         fontFamily: FONT_FAMILY_SEMIBOLD,
     },
@@ -52,7 +51,7 @@ const styles = StyleSheet.create({
         flex: 0.5,
         borderTopLeftRadius: 20,
         borderBottomLeftRadius: 20,
-        justifyContent: 'flex-start', // Align items to the top
+        justifyContent: 'flex-start',
         alignItems: 'center',
         paddingTop: 10,
     },
@@ -86,7 +85,6 @@ const styles = StyleSheet.create({
     },
     progressstepContainer: {
         alignItems: 'center',
-        // flex: 1,   
     },
     circle: {
         width: 30,
@@ -99,7 +97,7 @@ const styles = StyleSheet.create({
     checkIcon: {
         width: 18,
         height: 18,
-        tintColor: COLORS.WHITE, // optional if your image is black and needs white tint
+        tintColor: COLORS.WHITE,
     },
     circleText: {
         color: COLORS.WHITE,
@@ -154,7 +152,7 @@ const styles = StyleSheet.create({
     },
     privacyBox: {
         flexDirection: 'row',
-        alignItems: 'flex-start', // makes icon top-aligned
+        alignItems: 'flex-start',
         backgroundColor: '#F5F8FF',
         padding: 16,
         borderRadius: 14,
@@ -167,8 +165,8 @@ const styles = StyleSheet.create({
         width: 18,
         height: 18,
         marginRight: 6,
-        marginTop: 3, // optional: adjust icon slightly lower if needed
-        tintColor: '#004EEB', // optional: matches the blue tone
+        marginTop: 3,
+        tintColor: '#004EEB',
     },
 
     privacyTextWrapper: {
@@ -196,7 +194,7 @@ const styles = StyleSheet.create({
         marginRight: 8,
     },
     priceContainer: {
-        width: 100, // or adjust as needed
+        width: 100,
         marginRight: 8,
     },
     deleteBtn: {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, memo } from 'react';
 import {
     Modal,
     View,
@@ -32,8 +32,7 @@ const CHECK_ICON = `
 </svg>
 `;
 
-// @ts-ignore
-import VersionCheck from 'react-native-version-check';
+const VersionCheck: any = require('react-native-version-check');
 
 interface AppUpdateModalProps {
     visible?: boolean;
@@ -42,7 +41,7 @@ interface AppUpdateModalProps {
     onDismiss?: () => void;
 }
 
-export const AppUpdateModal = ({
+export const AppUpdateModal = memo(({
     visible = false,
     forceUpdate = false,
     testMode = false,
@@ -54,25 +53,14 @@ export const AppUpdateModal = ({
     useEffect(() => {
         const checkAppVersion = async () => {
             try {
-                const currentVersion = VersionCheck.getCurrentVersion();
-                const latestVersion = await VersionCheck.getLatestVersion({
-                    provider: 'playStore',
-                    packageName: 'com.smartdhobi',
-                }).catch(() => null);
-
-                console.log('[VERSION CHECK] Current Local Version:', currentVersion);
-                console.log('[VERSION CHECK] PlayStore Version:', latestVersion);
-
                 const res = await VersionCheck.needUpdate({
                     packageName: 'com.smartdhobi',
                 });
-                console.log('[VERSION CHECK RESULT]', res);
 
                 if ((res && res.isNeeded) || testMode) {
                     setModalVisible(true);
                 }
             } catch (err) {
-                console.log('[VERSION CHECK ERROR]', err);
                 if (testMode) {
                     setModalVisible(true);
                 }
@@ -114,12 +102,10 @@ export const AppUpdateModal = ({
         >
             <View style={styles.overlay}>
                 <View style={styles.cardContainer}>
-                    {/* Top Pill Badge */}
                     <View style={styles.badgeChip}>
                         <Text style={styles.badgeText}>NEW UPDATE AVAILABLE</Text>
                     </View>
 
-                    {/* Rocket Icon Box */}
                     <View style={styles.iconCircle}>
                         <SvgXml xml={UPDATE_ROCKET_ICON} width={52} height={52} />
                     </View>
@@ -129,7 +115,6 @@ export const AppUpdateModal = ({
                         A new and improved version is now available on Google Play Store with enhanced features and performance improvements.
                     </Text>
 
-                    {/* Feature Highlights */}
                     <View style={styles.featuresContainer}>
                         <View style={styles.featureRow}>
                             <SvgXml xml={CHECK_ICON} width={16} height={16} />
@@ -141,7 +126,6 @@ export const AppUpdateModal = ({
                         </View>
                     </View>
 
-                    {/* Primary Update Button */}
                     <TouchableOpacity
                         style={styles.updateBtnWrapper}
                         onPress={handleUpdate}
@@ -157,7 +141,6 @@ export const AppUpdateModal = ({
                         </LinearGradient>
                     </TouchableOpacity>
 
-                    {/* Optional Dismiss Button */}
                     {!forceUpdate && (
                         <TouchableOpacity
                             style={styles.dismissBtn}
@@ -171,7 +154,7 @@ export const AppUpdateModal = ({
             </View>
         </Modal>
     );
-};
+});
 
 const styles = StyleSheet.create({
     overlay: {
@@ -279,3 +262,4 @@ const styles = StyleSheet.create({
 });
 
 export default AppUpdateModal;
+

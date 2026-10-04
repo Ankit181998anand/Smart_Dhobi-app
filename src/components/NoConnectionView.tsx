@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, memo, useCallback } from 'react';
 import {
     View,
     Text,
@@ -26,7 +26,7 @@ interface NoConnectionViewProps {
     style?: any;
 }
 
-export const NoConnectionView: React.FC<NoConnectionViewProps> = ({
+export const NoConnectionView: React.FC<NoConnectionViewProps> = memo(({
     onRetry,
     title = "No connection",
     subtitle = "Please check your internet connectivity\nand try again",
@@ -34,17 +34,16 @@ export const NoConnectionView: React.FC<NoConnectionViewProps> = ({
 }) => {
     const [isRetrying, setIsRetrying] = useState(false);
 
-    const handleRetry = async () => {
+    const handleRetry = useCallback(async () => {
         if (!onRetry) return;
         setIsRetrying(true);
         try {
             await onRetry();
         } catch (error) {
-            console.log('[NoConnectionView] Retry error:', error);
         } finally {
             setIsRetrying(false);
         }
-    };
+    }, [onRetry]);
 
     return (
         <View style={[styles.container, style]}>
@@ -69,7 +68,7 @@ export const NoConnectionView: React.FC<NoConnectionViewProps> = ({
             </TouchableOpacity>
         </View>
     );
-};
+});
 
 const styles = StyleSheet.create({
     container: {
@@ -123,3 +122,4 @@ const styles = StyleSheet.create({
 });
 
 export default NoConnectionView;
+

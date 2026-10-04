@@ -1,4 +1,3 @@
-// utils/validationSchema.ts
 import * as Yup from 'yup';
 
 export const nameRegex = /^[a-zA-Z]+(?:\s[a-zA-Z]+)*$/;
@@ -8,7 +7,6 @@ export const businessNameRegex = /^[a-zA-Z0-9]+(?:[\s&'-][a-zA-Z0-9]+)*$/;
 export const branchNameRegex = /^[a-zA-Z0-9]+(?:\s[a-zA-Z0-9]+)*$/;
 export const mobileRegex = /^[6-9][0-9]{9}$/;
 
-// Production strict email regex: validates domain & standard TLDs (e.g. .com, .in, .org), disallows trailing junk like .comwttf
 export const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.(?:com|in|org|net|edu|gov|co|io|app|info|biz|store|tech|online|dev|me|site|[a-z]{2,6})$/i;
 export const serviceNameRegex = /^[a-zA-Z0-9\s\&\(\)\-]+$/;
 export const priceRegex = /^(?:[1-9]\d*|0)(?:\.\d{1,2})?$/;

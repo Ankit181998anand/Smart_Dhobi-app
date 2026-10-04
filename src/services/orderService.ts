@@ -73,6 +73,16 @@ export const orderService = {
     return response.data;
   },
 
+  acceptOrder: async (id: string): Promise<OrderResponse> => {
+    const response = await apiClient.post(`/orders/${id}/accept`);
+    return response.data;
+  },
+
+  markReadyForDelivery: async (id: string): Promise<OrderResponse> => {
+    const response = await apiClient.post(`/orders/${id}/ready-for-delivery`);
+    return response.data;
+  },
+
   updateStatus: async (id: string, status: string): Promise<OrderResponse> => {
     const response = await apiClient.patch(`/orders/${id}/status`, { status });
     return response.data;

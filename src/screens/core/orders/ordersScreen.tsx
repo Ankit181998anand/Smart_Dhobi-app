@@ -11,10 +11,13 @@ import { RootState } from "../../../redux/store";
 import Header from "../../../components/Header";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused } from "@react-navigation/native";
-import { Order } from "../../../types";
+import { riderService } from "../../../services/riderService";
+import { Order, RiderTask } from "../../../types";
 import moment from "moment";
 import NoConnectionView from "../../../components/NoConnectionView";
 import useNetworkStatus from "../../../hooks/useNetworkStatus";
+import { showMessage } from "react-native-flash-message";
+import RiderTaskCard, { getNextRiderStatus } from "../../../components/RiderTaskCard";
 
 type DateFilterType = 'all' | 'today' | 'week' | 'month' | 'last_month';
 type StatusFilterType = 'all' | 'pending' | 'ready' | 'completed' | 'cancelled';
@@ -29,36 +32,59 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
-    // Filter states
+    const [riderTasks, setRiderTasks] = useState<RiderTask[]>([]);
+    const [riderTabFilter, setRiderTabFilter] = useState<'all' | 'pending' | 'active' | 'completed'>('all');
+    const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+
     const [dateFilter, setDateFilter] = useState<DateFilterType>('all');
     const [statusFilter, setStatusFilter] = useState<StatusFilterType>('all');
     const [showDateDropdown, setShowDateDropdown] = useState(false);
     const [showStatusDropdown, setShowStatusDropdown] = useState(false);
 
-    const dateOptions: { id: DateFilterType; label: string }[] = [
+    const dateOptions: { id: DateFilterType; label: string }[] = useMemo(() => [
         { id: 'all', label: 'All Time' },
         { id: 'today', label: 'Today' },
         { id: 'week', label: 'This Week' },
         { id: 'month', label: 'This Month' },
         { id: 'last_month', label: 'Last Month' },
-    ];
+    ], []);
 
-    const statusOptions: { id: StatusFilterType; label: string }[] = [
+    const statusOptions: { id: StatusFilterType; label: string }[] = useMemo(() => [
         { id: 'all', label: 'All Status' },
         { id: 'pending', label: 'Pending' },
         { id: 'ready', label: 'Ready' },
         { id: 'completed', label: 'Completed' },
         { id: 'cancelled', label: 'Cancelled' },
-    ];
+    ], []);
 
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
     const [loadingMore, setLoadingMore] = useState(false);
     const [hasError, setHasError] = useState(false);
 
+    const fetchRiderTasks = useCallback(async () => {
+        try {
+            setLoading(true);
+            setHasError(false);
+            const res = await riderService.getTasks(riderTabFilter);
+            setRiderTasks(res.data || []);
+        } catch (err) {
+            console.error("[RIDER TASKS FETCH ERROR]", err);
+            setHasError(true);
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, [riderTabFilter]);
+
     const fetchOrders = useCallback(async (pageNum = 1, isRefresh = false) => {
         try {
             setHasError(false);
+            const currentRole = user?.role || type;
+            if (currentRole === 'rider') {
+                return fetchRiderTasks();
+            }
+
             if (pageNum === 1) {
                 setLoading(true);
             } else {
@@ -66,12 +92,9 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
             }
 
             let response;
-            const currentRole = user?.role || type;
             const targetUserId = currentRole === 'dhobi'
                 ? (user?.mainUserId || user?._id || '')
                 : (user?._id || user?.mainUserId || '');
-
-            console.log(`[ORDERS SCREEN] Fetching orders page ${pageNum} limit 10 | Role: ${currentRole} | User ID: ${targetUserId}`);
 
             const params = { page: pageNum, limit: 10 };
 
@@ -80,8 +103,6 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
             } else {
                 response = await orderService.getUserOrders(targetUserId, params);
             }
-
-            console.log(`[ORDERS SCREEN] Raw API Response page ${pageNum}:`, response);
 
             const resAny = response as any;
             const fetchedList = Array.isArray(resAny)
@@ -93,8 +114,6 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
                         : Array.isArray(resAny?.data?.orders)
                             ? resAny.data.orders
                             : [];
-
-            console.log(`[ORDERS SCREEN] Page ${pageNum} parsed items count: ${fetchedList.length}`);
 
             if (pageNum === 1 || isRefresh) {
                 setOrders(fetchedList);
@@ -113,7 +132,7 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
             setRefreshing(false);
             setLoadingMore(false);
         }
-    }, [type, user?._id, user?.mainUserId, user?.role]);
+    }, [type, user?._id, user?.mainUserId, user?.role, fetchRiderTasks]);
 
     const handleRefreshOrders = useCallback(() => fetchOrders(1, true), [fetchOrders]);
     const { isOffline } = useNetworkStatus(handleRefreshOrders);
@@ -127,20 +146,19 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
         }
     }, [isFocused, fetchOrders]);
 
-    const onRefresh = () => {
+    const onRefresh = useCallback(() => {
         setRefreshing(true);
         fetchOrders(1, true);
-    };
+    }, [fetchOrders]);
 
-    const handleLoadMore = () => {
+    const handleLoadMore = useCallback(() => {
         if (!loading && !loadingMore && hasMore) {
             fetchOrders(page + 1);
         }
-    };
+    }, [loading, loadingMore, hasMore, page, fetchOrders]);
 
     const filteredOrders = useMemo(() => {
         return orders.filter((item) => {
-            // 1. Date Filter
             if (dateFilter !== 'all' && item.createdAt) {
                 const orderMoment = moment(item.createdAt);
                 if (dateFilter === 'today') {
@@ -154,7 +172,6 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
                 }
             }
 
-            // 2. Status Filter
             if (statusFilter !== 'all') {
                 const s = item.status ? String(item.status).toLowerCase().trim() : '';
                 if (statusFilter === 'pending') {
@@ -174,7 +191,7 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
 
     const isFiltered = dateFilter !== 'all' || statusFilter !== 'all';
 
-    const renderOrderItem = ({ item }: { item: Order }) => {
+    const renderOrderItem = useCallback(({ item }: { item: Order }) => {
         const statusColors: Record<string, string> = {
             'pending': COLORS.AMBER_500,
             'accepted': COLORS.BLUE_500,
@@ -234,7 +251,7 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
 
                 <View style={styles.orderFooter}>
                     <View>
-                        <Text style={styles.detailLabel}>Amount Paid</Text>
+                        <Text style={styles.detailLabel}>Amount</Text>
                         <Text style={styles.detailValueAmount}>₹{item.amount}</Text>
                     </View>
 
@@ -245,9 +262,168 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
                         </Text>
                     </View>
                 </View>
+
+                {type !== 'dhobi' && user?.role !== 'rider' && !['completed', 'paid'].includes((item.paymentStatus || '').toLowerCase()) && item.status !== 'cancelled' && (
+                    <TouchableOpacity
+                        style={{
+                            marginTop: 10,
+                            backgroundColor: '#10B981',
+                            paddingVertical: 8,
+                            paddingHorizontal: 12,
+                            borderRadius: 8,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        }}
+                        onPress={(e) => {
+                            e.stopPropagation();
+                            navigation.navigate('OrderDetails', { orderId: item._id, initialOrder: item });
+                        }}
+                        activeOpacity={0.8}
+                    >
+                        <Text style={{ color: COLORS.WHITE, fontFamily: FONT_FAMILY_SEMIBOLD, fontSize: 12 }}>
+                            Proceed to Payment (₹{item.amount})
+                        </Text>
+                    </TouchableOpacity>
+                )}
             </TouchableOpacity>
         );
-    };
+    }, [navigation, type, user?.role]);
+
+    const handleRespondTask = useCallback(async (task: RiderTask, resp: 'accepted' | 'declined') => {
+        try {
+            setActionLoadingId(task.orderId + task.taskType);
+            const res = await riderService.respondTask(task.orderId, task.taskType, resp);
+            showMessage({
+                message: res.message || `Task ${resp}`,
+                type: 'success',
+            });
+            fetchRiderTasks();
+        } catch (err: any) {
+            console.error('[RespondTask] error:', err);
+            const msg = err?.response?.data?.message || 'Failed to respond to task';
+            showMessage({ message: msg, type: 'danger' });
+        } finally {
+            setActionLoadingId(null);
+        }
+    }, [fetchRiderTasks]);
+
+    const handleAdvanceRiderStatus = useCallback(async (task: RiderTask) => {
+        if (actionLoadingId) return;
+
+        if (task.taskType === 'delivery' && task.status === 'assigned' && task.orderStatus !== 'ready') {
+            showMessage({
+                message: 'Cannot Pick Up',
+                description: 'Order is not ready yet. Waiting for Dhobi to mark it ready.',
+                type: 'warning',
+            });
+            return;
+        }
+
+        const nextObj = getNextRiderStatus(task);
+        if (!nextObj) {
+            showMessage({
+                message: 'Leg Completed',
+                description: 'This task leg is already complete.',
+                type: 'success',
+            });
+            fetchRiderTasks();
+            return;
+        }
+
+        try {
+            setActionLoadingId(task.orderId + task.taskType);
+            const res = await riderService.updateTripStatus(task.orderId, task.taskType, nextObj.nextStatus);
+            showMessage({
+                message: res.message || `Status updated to ${nextObj.nextStatus.replace(/_/g, ' ')}`,
+                type: 'success',
+            });
+            fetchRiderTasks();
+        } catch (err: any) {
+            console.error('[UpdateTripStatus] error:', err);
+            const msg = err?.response?.data?.message || 'Failed to update trip status';
+            const isAlreadyDone = msg.toLowerCase().includes('already complete');
+            showMessage({
+                message: isAlreadyDone ? 'Task Leg Completed' : msg,
+                description: isAlreadyDone ? 'This task leg is already marked complete.' : undefined,
+                type: 'danger',
+            });
+            fetchRiderTasks();
+        } finally {
+            setActionLoadingId(null);
+        }
+    }, [actionLoadingId, fetchRiderTasks]);
+
+    const renderRiderTaskItem = useCallback(({ item }: { item: RiderTask }) => (
+        <RiderTaskCard
+            task={item}
+            onRespond={handleRespondTask}
+            onAdvanceStatus={handleAdvanceRiderStatus}
+            actionLoadingId={actionLoadingId}
+            onPressCard={() => navigation.navigate('OrderDetails', { orderId: item.orderId })}
+        />
+    ), [handleRespondTask, handleAdvanceRiderStatus, actionLoadingId, navigation]);
+
+    const renderRiderTasksView = () => (
+        <SafeAreaView style={[styles.container, { paddingTop: Math.max(insets.top, Platform.OS === 'ios' ? 50 : 20) }]}>
+            <Header
+                title="Rider Orders"
+                subtitle={`${riderTasks.length} orders assigned`}
+                isRightIcon
+                rightIconSource={SVG_ICON.Refresh_Icon(COLORS.BLACK)}
+                onRightPress={onRefresh}
+            />
+
+            <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 10, gap: 8, backgroundColor: COLORS.WHITE, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+                {(['all', 'pending', 'active', 'completed'] as const).map((st) => {
+                    const isSel = riderTabFilter === st;
+                    return (
+                        <TouchableOpacity
+                            key={st}
+                            style={{
+                                paddingHorizontal: 14,
+                                paddingVertical: 6,
+                                borderRadius: 18,
+                                backgroundColor: isSel ? COLORS.PURPLE_600 : '#F1F5F9',
+                                borderWidth: 1,
+                                borderColor: isSel ? COLORS.PURPLE_600 : '#E2E8F0',
+                            }}
+                            onPress={() => setRiderTabFilter(st)}
+                            activeOpacity={0.7}
+                        >
+                            <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: isSel ? COLORS.WHITE : '#475569', textTransform: 'capitalize' }}>
+                                {st}
+                            </Text>
+                        </TouchableOpacity>
+                    );
+                })}
+            </View>
+
+            {loading && !refreshing ? (
+                <View style={styles.loadingContainer}>
+                    <ActivityIndicator size="large" color={COLORS.PURPLE_600} />
+                    <Text style={styles.loadingText}>Fetching tasks...</Text>
+                </View>
+            ) : riderTasks.length === 0 ? (
+                <View style={styles.emptyListContainer}>
+                    <SvgXml xml={SVG_ICON.Bike_Icon(COLORS.GRAY_300)} width={80} height={80} />
+                    <Text style={styles.emptyListText}>No tasks found in this section.</Text>
+                </View>
+            ) : (
+                <FlatList
+                    data={riderTasks}
+                    keyExtractor={(item, index) => `${item.orderId}_${item.taskType}_${index}`}
+                    contentContainerStyle={[styles.listContent, { paddingBottom: 100 }]}
+                    showsVerticalScrollIndicator={false}
+                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[COLORS.PURPLE_600]} />}
+                    renderItem={renderRiderTaskItem}
+                />
+            )}
+        </SafeAreaView>
+    );
+
+    if (type === 'rider' || user?.role === 'rider') {
+        return renderRiderTasksView();
+    }
 
     return (
         <SafeAreaView style={[styles.container, { paddingTop: Math.max(insets.top, Platform.OS === 'ios' ? 50 : 20) }]}>
@@ -258,9 +434,7 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
                 onRightPress={onRefresh}
             />
 
-            {/* Dropdown Filter Bar */}
             <View style={styles.filterRowContainer}>
-                {/* Date Dropdown */}
                 <View style={[styles.dropdownWrapper, { marginRight: 6 }]}>
                     <TouchableOpacity
                         style={styles.dropdownBtn}
@@ -302,7 +476,6 @@ const OrdersScreen: React.FC<OrdersScreenProps> = ({ route, navigation }) => {
                     )}
                 </View>
 
-                {/* Status Dropdown */}
                 <View style={[styles.dropdownWrapper, { marginLeft: 6 }]}>
                     <TouchableOpacity
                         style={styles.dropdownBtn}

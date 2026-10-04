@@ -30,7 +30,7 @@ import NoConnectionView from '../../../components/NoConnectionView';
 import useNetworkStatus from '../../../hooks/useNetworkStatus';
 
 const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-    const R = 6371; // km
+    const R = 6371;
     const dLat = (lat2 - lat1) * Math.PI / 180;
     const dLon = (lon2 - lon1) * Math.PI / 180;
     const a =
@@ -51,7 +51,6 @@ const AllVendorsScreen = () => {
     const [providers, setProviders] = useState<Provider[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
 
-    // Location & Radius Filter States
     const [searchType, setSearchType] = useState<'nearby' | 'city' | 'all'>('nearby');
     const [maxDistance, setMaxDistance] = useState<number | 'All'>(5);
     const [showDistanceDropdown, setShowDistanceDropdown] = useState(false);
@@ -135,7 +134,6 @@ const AllVendorsScreen = () => {
     const { filteredProviders } = useMemo(() => {
         let result = [...providers];
 
-        // 1. Filter by search query if typed
         if (searchQuery.trim()) {
             const query = searchQuery.toLowerCase().trim();
             result = result.filter(p => {
@@ -147,7 +145,6 @@ const AllVendorsScreen = () => {
             });
         }
 
-        // 2. Search Type = 'all' or maxDistance = 'All'
         if (searchType === 'all' || maxDistance === 'All') {
             if (userCoords) {
                 result.sort((a, b) => {
@@ -168,7 +165,6 @@ const AllVendorsScreen = () => {
 
         const cityLower = userCity ? userCity.toLowerCase().trim() : '';
 
-        // 3. Search Type = 'city' (Whole City search)
         if (searchType === 'city') {
             if (cityLower) {
                 result = result.filter(p => {
@@ -194,7 +190,6 @@ const AllVendorsScreen = () => {
             return { filteredProviders: result, activeSearchMetaMode: 'city' as const };
         }
 
-        // 4. Search Type = 'nearby' (Nearby radius distance search)
         if (userCoords && typeof maxDistance === 'number') {
             const nearbyList = result.filter(p => {
                 const coords = p.location?.coordinates;
@@ -213,7 +208,6 @@ const AllVendorsScreen = () => {
                 return { filteredProviders: nearbyList, activeSearchMetaMode: 'nearby' as const };
             }
 
-            // City Fallback if no dhobis found nearby within selected radius
             if (cityLower) {
                 const cityList = result.filter(p => {
                     const dhobiAddress = (p.address || '').toLowerCase();
@@ -256,7 +250,6 @@ const AllVendorsScreen = () => {
                 onLeftPress={() => navigation.goBack()}
             />
 
-            {/* Search & Location Controls */}
             <View style={styles.topSection}>
                 <View style={styles.searchContainer}>
                     <SvgXml xml={SVG_ICON.Search_Icon(COLORS.GRAY_500)} width={18} height={18} style={styles.searchIcon} />
@@ -271,7 +264,6 @@ const AllVendorsScreen = () => {
                     />
                 </View>
 
-                {/* Filter Controls Row */}
                 <View style={styles.filterControlsRow}>
                     <TouchableOpacity style={styles.locationBtn} onPress={handleDetectLocation} disabled={locLoading}>
                         {locLoading ? (
@@ -284,7 +276,6 @@ const AllVendorsScreen = () => {
                         </Text>
                     </TouchableOpacity>
 
-                    {/* Radius Distance Dropdown */}
                     <View style={styles.dropdownWrapper}>
                         <TouchableOpacity
                             style={styles.picker}

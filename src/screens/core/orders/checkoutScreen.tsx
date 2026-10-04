@@ -77,7 +77,6 @@ const CheckoutScreen = () => {
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState<'online' | 'cod'>('online');
 
-    // Fetch saved addresses from addressService GET /api/addresses
     useEffect(() => {
         const loadSavedAddresses = async () => {
             try {
@@ -85,7 +84,6 @@ const CheckoutScreen = () => {
                 const list = res.data || [];
                 setSavedAddresses(list);
 
-                // Auto-set default address if available and not yet set
                 const defaultAddr = list.find(a => a.isDefault) || list[0];
                 if (defaultAddr) {
                     setPickupAddress(prev => prev || defaultAddr.fullAddress);
@@ -102,7 +100,6 @@ const CheckoutScreen = () => {
         loadSavedAddresses();
     }, []);
 
-    // Handle address passed back from AddressList screen
     useEffect(() => {
         if (route.params?.selectedSavedAddress) {
             const saved = route.params.selectedSavedAddress as SavedAddress;
@@ -117,7 +114,6 @@ const CheckoutScreen = () => {
         }
     }, [route.params?.selectedSavedAddress]);
 
-    // Ensure coordinates are initialized on mount if pre-fetched address exists or location is available
     useEffect(() => {
         const initCoordinates = async () => {
             const userCoords = user?.location?.coordinates;
@@ -209,7 +205,6 @@ const CheckoutScreen = () => {
             return;
         }
 
-        // Helper to validate [lon, lat] numeric array
         const isValidCoords = (coords: any) => {
             return Array.isArray(coords) &&
                 coords.length === 2 &&
@@ -217,14 +212,12 @@ const CheckoutScreen = () => {
                 typeof coords[1] === 'number' && !isNaN(coords[1]);
         };
 
-        // Resolve effective coordinates (pickup & delivery)
         const userLocCoords = user?.location?.coordinates;
         const validUserCoords = isValidCoords(userLocCoords) ? (userLocCoords as number[]) : null;
 
         let finalPickupCoords = isValidCoords(pickupCoords) ? pickupCoords : validUserCoords;
         let finalDeliveryCoords = isValidCoords(deliveryCoords) ? deliveryCoords : validUserCoords;
 
-        // Attempt silent location fallback if coordinates missing
         if (!finalPickupCoords || !finalDeliveryCoords) {
             try {
                 const locResult = await requestAndFetchLocation();
@@ -234,11 +227,9 @@ const CheckoutScreen = () => {
                     if (!finalDeliveryCoords) finalDeliveryCoords = fallback;
                 }
             } catch (locErr) {
-                console.log("[CHECKOUT] GPS fallback fetch error:", locErr);
             }
         }
 
-        // Strict Check: Block order placement if coordinates are missing and trigger clear warning toast
         if (!isValidCoords(finalPickupCoords) || !isValidCoords(finalDeliveryCoords)) {
             showMessage({
                 message: "Location Coordinates Required",
@@ -261,7 +252,6 @@ const CheckoutScreen = () => {
             const pickupTimeISO = buildISOString(selectedPickupDate, selectedPickupSlot || 'Morning');
             const deliveryTimeISO = buildISOString(selectedDeliveryDate, selectedDeliverySlot || 'Noon');
 
-            // Format items/services with fallback IDs & clean properties
             const formattedServices = items.map((i: any) => ({
                 serviceId: i.serviceId || i._id || i.id || '',
                 _id: i._id || i.serviceId || i.id || '',
@@ -270,7 +260,6 @@ const CheckoutScreen = () => {
                 price: Number(i.price) || 0
             }));
 
-            // Fully comprehensive Order Payload to satisfy all backend schema requirements
             const effectiveUserId = (user as any)?._id || (user as any)?.id || '';
             const orderPayload = {
                 userId: effectiveUserId,
@@ -299,7 +288,7 @@ const CheckoutScreen = () => {
                 amount: total,
                 totalPrice: total,
                 subtotal: subtotal,
-                paymentMethod: paymentMethod, // 'online' or 'cod'
+                paymentMethod: paymentMethod,
                 paymentType: paymentMethod,
                 isPartialPayment: false,
                 status: 'pending',
@@ -313,13 +302,11 @@ const CheckoutScreen = () => {
 
             const platformOrderId = createResponse.data?.orderId || (createResponse.data as any)?._id || (createResponse as any)?.orderId;
 
-            // Handle COD Order (Direct Placement)
             if (paymentMethod === 'cod') {
                 setShowSuccessModal(true);
                 return;
             }
 
-            // Handle Online Payment (Razorpay Payment Gateway & Verification)
             showMessage({
                 message: "Order Initialized",
                 description: "Opening payment gateway...",
@@ -327,13 +314,11 @@ const CheckoutScreen = () => {
                 icon: "info"
             });
 
-            // 2. Initiate Payment
             const initiateResponse = await orderService.initiatePayment({ orderId: platformOrderId });
             if (!initiateResponse.success) throw new Error(initiateResponse.message || "Failed to initiate online payment");
 
             const { razorpayOrderId, key, amount, currency } = initiateResponse.data;
 
-            // 3. Razorpay Checkout Modal
             const options = {
                 description: 'Smart Dhobi Laundry Service',
                 image: 'https://i.imgur.com/3g7nmJC.png',
@@ -351,7 +336,6 @@ const CheckoutScreen = () => {
             };
 
             RazorpayCheckout.open(options).then(async (data: any) => {
-                // 4. Verify Payment after Razorpay Gateway success
                 try {
                     const verifyResponse = await orderService.verifyPayment({
                         orderId: platformOrderId,
@@ -472,7 +456,6 @@ const CheckoutScreen = () => {
             />
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 140 }}>
-                {/* Pickup & Delivery Section */}
                 <View style={styles.cardContainer}>
                     <View style={styles.cardHeaderRow}>
                         <View style={styles.cardHeaderTitleGroup}>
@@ -491,7 +474,6 @@ const CheckoutScreen = () => {
                         </TouchableOpacity>
                     </View>
 
-                    {/* Quick Saved Address Selector Pills */}
                     {savedAddresses.length > 0 && (
                         <View style={{ marginBottom: 14 }}>
                             <Text style={styles.subHeaderLabel}>QUICK SELECT SAVED ADDRESS</Text>
@@ -531,7 +513,6 @@ const CheckoutScreen = () => {
                         </View>
                     )}
 
-                    {/* Pickup Address Field */}
                     <View style={styles.addressInputContainer}>
                         <View style={styles.labelRow}>
                             <Text style={styles.inputLabel}>Pickup Address <Text style={{ color: COLORS.RED_600 }}>*</Text></Text>
@@ -554,7 +535,6 @@ const CheckoutScreen = () => {
                         />
                     </View>
 
-                    {/* Delivery Address Field */}
                     <View style={[styles.addressInputContainer, { marginTop: 10 }]}>
                         <View style={styles.labelRow}>
                             <Text style={styles.inputLabel}>Delivery Address <Text style={{ color: COLORS.RED_600 }}>*</Text></Text>
@@ -578,7 +558,6 @@ const CheckoutScreen = () => {
                     </View>
                 </View>
 
-                {/* Schedule Pickup & Delivery Card */}
                 <View style={styles.cardContainer}>
                     <View style={styles.cardHeaderRow}>
                         <View style={styles.cardHeaderTitleGroup}>
@@ -589,7 +568,6 @@ const CheckoutScreen = () => {
                         </View>
                     </View>
 
-                    {/* Date Selection Row */}
                     <View style={styles.dateGridRow}>
                         <View style={{ flex: 1 }}>
                             <Text style={styles.subHeaderLabel}>PICKUP DATE</Text>
@@ -620,20 +598,17 @@ const CheckoutScreen = () => {
                         </View>
                     </View>
 
-                    {/* Preferred Pickup Time */}
                     <View style={{ marginTop: 14 }}>
                         <Text style={styles.subHeaderLabel}>PREFERRED PICKUP TIME</Text>
                         {renderTimeSlots(selectedPickupSlot, setSelectedPickupSlot)}
                     </View>
 
-                    {/* Preferred Delivery Time */}
                     <View style={{ marginTop: 14 }}>
                         <Text style={styles.subHeaderLabel}>PREFERRED DELIVERY TIME</Text>
                         {renderTimeSlots(selectedDeliverySlot, setSelectedDeliverySlot)}
                     </View>
                 </View>
 
-                {/* Payment Method Section */}
                 <View style={styles.cardContainer}>
                     <View style={styles.cardHeaderRow}>
                         <View style={styles.cardHeaderTitleGroup}>
@@ -687,7 +662,6 @@ const CheckoutScreen = () => {
                     </TouchableOpacity>
                 </View>
 
-                {/* Order Summary Receipt */}
                 <View style={styles.cardContainer}>
                     <View style={styles.cardHeaderRow}>
                         <View style={styles.cardHeaderTitleGroup}>
@@ -734,7 +708,6 @@ const CheckoutScreen = () => {
 
             </ScrollView>
 
-            {/* Fixed Sticky Bottom Checkout Bar */}
             <View style={[styles.stickyBottomBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
                 <View style={styles.bottomPriceCol}>
                     <Text style={styles.stickyPriceLabel}>TOTAL AMOUNT</Text>
@@ -764,11 +737,9 @@ const CheckoutScreen = () => {
                 </TouchableOpacity>
             </View>
 
-            {/* Visual Calendar Month Grid Modal */}
             <Modal visible={!!datePickerTarget} transparent animationType="fade">
                 <View style={styles.modalOverlay}>
                     <View style={styles.calendarModalContent}>
-                        {/* Modal Month Header Navigation */}
                         <View style={styles.calendarHeaderRow}>
                             <TouchableOpacity
                                 onPress={handlePrevMonth}
@@ -788,14 +759,12 @@ const CheckoutScreen = () => {
                             </TouchableOpacity>
                         </View>
 
-                        {/* Weekday Header Bar */}
                         <View style={styles.weekdayRow}>
                             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((name) => (
                                 <Text key={name} style={styles.weekdayText}>{name}</Text>
                             ))}
                         </View>
 
-                        {/* Calendar Month Grid */}
                         <View style={styles.daysGridContainer}>
                             {getCalendarGridDays(currentMonth).map((item, idx) => {
                                 if (!item) {
@@ -861,7 +830,6 @@ const CheckoutScreen = () => {
             </Modal>
 
 
-            {/* Success Modal */}
             <Modal visible={showSuccessModal} transparent animationType="fade">
                 <View style={styles.modalOverlay}>
                     <View style={styles.modalContent}>

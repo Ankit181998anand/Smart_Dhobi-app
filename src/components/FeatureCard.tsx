@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { View, Text, StyleSheet, ViewStyle, ImageStyle } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import COLORS, { FONT_FAMILY_EXTRABOLD, FONT_FAMILY_MEDIUM, FONT_FAMILY_SEMIBOLD } from '../utils/constant';
@@ -10,12 +10,12 @@ interface FeatureCardProps {
   subtitle: string;
   gradientColors: string[];
   cardStyle?: ViewStyle;
-  iconStyle: ImageStyle;
-  iconWrapperStyle: ViewStyle;
+  iconStyle?: ImageStyle;
+  iconWrapperStyle?: ViewStyle;
   step?: number;
 }
 
-const FeatureCard: React.FC<FeatureCardProps> = ({ icon, title, subtitle, gradientColors, cardStyle, iconStyle, step, iconWrapperStyle }) => {
+const FeatureCard: React.FC<FeatureCardProps> = memo(({ icon, title, subtitle, gradientColors, cardStyle, iconStyle, step, iconWrapperStyle }) => {
   return (
     <View style={[styles.card, cardStyle]}>
       {step !== undefined && (
@@ -37,7 +37,7 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ icon, title, subtitle, gradie
       <Text style={styles.subtitle}>{subtitle}</Text>
     </View>
   );
-};
+});
 
 export default FeatureCard;
 
@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: COLORS.WHITE, // light purple background
+    backgroundColor: COLORS.WHITE,
     borderWidth: 2,
     borderColor: '#E9D5FF',
     alignItems: 'center',
@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
   icon: {
     width: 22,
     height: 22,
-    tintColor: COLORS.BLACK
+    tintColor: COLORS.BLACK,
   },
   title: {
     fontSize: 15,
@@ -97,3 +97,4 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
 });
+

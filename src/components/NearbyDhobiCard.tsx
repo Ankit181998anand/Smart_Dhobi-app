@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import {
     View,
     Text,
@@ -6,7 +6,7 @@ import {
     TouchableOpacity,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
-import COLORS, { FONT_FAMILY_MEDIUM, FONT_FAMILY_SEMIBOLD } from '../utils/constant';
+import COLORS, { FONT_FAMILY_EXTRABOLD, FONT_FAMILY_SEMIBOLD } from '../utils/constant';
 import { SvgXml } from 'react-native-svg';
 import { SVG_ICON } from '../assets/Svg/svgIcon';
 
@@ -19,7 +19,7 @@ interface Props {
     onCall: () => void;
 }
 
-const NearbyDhobiCard: React.FC<Props> = ({
+const NearbyDhobiCard: React.FC<Props> = memo(({
     title,
     distance,
     duration,
@@ -30,67 +30,69 @@ const NearbyDhobiCard: React.FC<Props> = ({
     return (
         <View style={styles.card}>
             <View style={styles.rowSpace}>
-                <Text style={styles.title}>
-                    <Text style={styles.titleBold}>
-                        {title.split(' ')[0]}{' '}
+                <View style={{ flex: 1, marginRight: 8 }}>
+                    <Text style={styles.title} numberOfLines={1}>
+                        {title}
                     </Text>
-                    {title.split(' ').slice(1).join(' ')}
-                </Text>
-                <View style={styles.ratingContainer}>
-                    <SvgXml xml={SVG_ICON.Star_Icon(COLORS.BLACK)} width={18} height={18}
-                        style={styles.starIcon}
-                    />
+                </View>
 
-                    <Text style={styles.ratingText}>{rating}</Text>
+                <View style={styles.ratingContainer}>
+                    <SvgXml xml={SVG_ICON.Star_Icon('#D97706')} width={14} height={14} style={{ marginRight: 4 }} />
+                    <Text style={styles.ratingText}>{rating || '4.8'}</Text>
                 </View>
             </View>
 
-            <View style={[styles.row, { marginTop: 10 }]}>
+            <View style={[styles.row, { marginTop: 12, gap: 12 }]}>
                 <View style={styles.infoRow}>
-
-                    <SvgXml xml={SVG_ICON.Location_Icon(COLORS.RED_600)} width={18} height={18}
-                        style={styles.infoIcon}
-                    />
+                    <View style={styles.iconCircle}>
+                        <SvgXml xml={SVG_ICON.Location_Icon(COLORS.PURPLE_600)} width={12} height={12} />
+                    </View>
                     <Text style={styles.infoText}>{distance}</Text>
                 </View>
                 <View style={styles.infoRow}>
-                    <SvgXml xml={SVG_ICON.clock_Icon(COLORS.GREEN_700)} width={18} height={18}
-                        style={styles.infoIcon}
-                    />
+                    <View style={[styles.iconCircle, { backgroundColor: '#F0FDF4' }]}>
+                        <SvgXml xml={SVG_ICON.clock_Icon(COLORS.GREEN_600)} width={12} height={12} />
+                    </View>
                     <Text style={styles.infoText}>{duration}</Text>
                 </View>
             </View>
 
-            <View style={[styles.row, { marginTop: 14 }]}>
-                <TouchableOpacity onPress={onBookNow} activeOpacity={0.8} style={styles.bookBtnWrapper}>
+            <View style={[styles.row, { marginTop: 16 }]}>
+                <TouchableOpacity onPress={onBookNow} activeOpacity={0.85} style={styles.bookBtnWrapper}>
                     <LinearGradient
-                        colors={['#8B5CF6', '#EC4899']}
-                        style={styles.bookBtn}>
+                        colors={['#4F46E5', '#7C3AED']}
+                        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                        style={styles.bookBtn}
+                    >
                         <Text style={styles.bookBtnText}>Book Now</Text>
+                        <SvgXml xml={SVG_ICON.arrow_Right(COLORS.WHITE)} width={14} height={14} style={{ marginLeft: 4 }} />
                     </LinearGradient>
                 </TouchableOpacity>
 
-                <TouchableOpacity onPress={onCall} style={styles.callBtn}>
-                     <SvgXml xml={SVG_ICON.Call_Icon(COLORS.BLACK)} width={18} height={18}
-                    />
+                <TouchableOpacity onPress={onCall} activeOpacity={0.7} style={styles.callBtn}>
+                    <SvgXml xml={SVG_ICON.Call_Icon('#4F46E5')} width={18} height={18} />
                 </TouchableOpacity>
             </View>
-
         </View>
     );
-};
+});
 
 export default NearbyDhobiCard;
 
 const styles = StyleSheet.create({
     card: {
-        backgroundColor: '#FAFAFF',
-        borderRadius: 14,
+        backgroundColor: COLORS.WHITE,
+        borderRadius: 20,
         padding: 16,
         borderWidth: 1,
-        borderColor: '#F0EFFF',
-        marginBottom: 16,
+        borderColor: '#E2E8F0',
+        marginBottom: 14,
         width: '100%',
+        shadowColor: '#0F172A',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.06,
+        shadowRadius: 12,
+        elevation: 4,
     },
     row: {
         flexDirection: 'row',
@@ -102,14 +104,9 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     title: {
-        fontSize: 15,
-        color: '#111827',
-        fontFamily: FONT_FAMILY_SEMIBOLD,
-    },
-    titleBold: {
-        fontSize: 15,
-        color: '#111827',
-        fontFamily: FONT_FAMILY_SEMIBOLD,
+        fontSize: 16,
+        color: '#0F172A',
+        fontFamily: FONT_FAMILY_EXTRABOLD,
     },
     ratingContainer: {
         flexDirection: 'row',
@@ -117,54 +114,57 @@ const styles = StyleSheet.create({
         backgroundColor: '#FEF3C7',
         borderRadius: 20,
         paddingHorizontal: 8,
-        paddingVertical: 4,
-    },
-    starIcon: {
-        marginRight: 4,
-        bottom: 1
+        paddingVertical: 3,
+        borderWidth: 1,
+        borderColor: '#FDE68A',
     },
     ratingText: {
         fontSize: 12,
-        color: '#78350F',
-        fontFamily: FONT_FAMILY_SEMIBOLD
+        color: '#B45309',
+        fontFamily: FONT_FAMILY_EXTRABOLD,
     },
     infoRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginRight: 14,
     },
-    infoIcon: {
-        marginRight: 4,
+    iconCircle: {
+        width: 24,
+        height: 24,
+        borderRadius: 8,
+        backgroundColor: '#F5F3FF',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginRight: 6,
     },
     infoText: {
-        fontSize: 13,
-        color: '#374151',
-        fontFamily: FONT_FAMILY_MEDIUM,
+        fontSize: 12,
+        color: '#334155',
+        fontFamily: FONT_FAMILY_SEMIBOLD,
     },
     bookBtnWrapper: {
         flex: 1,
-        marginRight: 12,
+        marginRight: 10,
     },
     bookBtn: {
-        height: 42,
-        borderRadius: 10,
+        height: 44,
+        borderRadius: 12,
+        flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
     },
     bookBtnText: {
-        color: '#fff',
+        color: COLORS.WHITE,
         fontSize: 14,
-        fontFamily: FONT_FAMILY_SEMIBOLD,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
     },
     callBtn: {
-        padding: 10,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: '#E5E7EB',
-        backgroundColor: '#fff',
-    },
-    callIcon: {
-        width: 18,
-        height: 18,
+        width: 44,
+        height: 44,
+        borderRadius: 12,
+        borderWidth: 1.5,
+        borderColor: '#E0E7FF',
+        backgroundColor: '#EEF2FF',
+        justifyContent: 'center',
+        alignItems: 'center',
     },
 });

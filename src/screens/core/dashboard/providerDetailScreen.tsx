@@ -119,8 +119,7 @@ const ProviderDetailScreen = () => {
                 onLeftPress={() => navigation.goBack()}
             />
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 100 }}>
-                {/* Provider Header Card */}
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom + 90, 100) }}>
                 <View style={styles.providerInfoCard}>
                     <LinearGradient
                         colors={['#8B5CF6', '#EC4899']}
@@ -185,11 +184,9 @@ const ProviderDetailScreen = () => {
                     </View>
                 </View>
 
-                {/* Service Category Filter & List */}
                 <View style={styles.serviceSection}>
                     <Text style={styles.sectionTitle}>Available Services</Text>
 
-                    {/* Category Filter Chips */}
                     {availableCategories.length > 1 && (
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
                             {availableCategories.map((cat) => {
@@ -279,9 +276,8 @@ const ProviderDetailScreen = () => {
                 </View>
             </ScrollView>
 
-            {/* Bottom Cart Bar */}
             {cart.length > 0 && (
-                <View style={[styles.bottomBar, { bottom: Platform.OS === 'ios' ? 34 : 15 }]}>
+                <View style={[styles.bottomBar, { bottom: Math.max(insets.bottom + 12, Platform.OS === 'ios' ? 34 : 15) }]}>
                     <View style={styles.cartGradient}>
                         <View style={{ justifyContent: 'center' }}>
                             <Text style={styles.cartQty}>{cart.length} item(s) selected</Text>

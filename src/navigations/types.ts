@@ -12,7 +12,7 @@ export type RootStackParamList = {
     VerifyOTP: { mobile?: string; email?: string; fromRegister?: boolean; fromDhobiRegister?: boolean; registerData?: any };
     ForgotPassword: undefined;
     ResetPassword: { mobile?: string; email?: string; otp: string };
-    MainTabs: NavigatorScreenParams<MainTabParamList> & { type: 'dhobi' | 'customer' };
+    MainTabs: NavigatorScreenParams<MainTabParamList> & { type: 'dhobi' | 'customer' | 'rider' };
     OrderDetails: { orderId: string; initialOrder?: Order };
     ProviderDetail: { providerId: string };
     AllVendors: undefined;
@@ -25,16 +25,18 @@ export type RootStackParamList = {
     TermsOfService: undefined;
     ContactUs: undefined;
     Notification: undefined;
+    RiderSchedule: undefined;
+    RiderDocuments: undefined;
+    RiderOrderHistory: undefined;
 };
 
 export type MainTabParamList = {
-    Dashboard: { type: 'dhobi' | 'customer' };
-    Orders: { type: 'dhobi' | 'customer' };
-    Profile: { type: 'dhobi' | 'customer' };
+    Dashboard: { type: 'dhobi' | 'customer' | 'rider' };
+    Orders: { type: 'dhobi' | 'customer' | 'rider' };
+    Profile: { type: 'dhobi' | 'customer' | 'rider' };
 };
 
 
-// ---- Screen Props Types ----
 export type DashBoardScreenProps = {
     navigation: CompositeNavigationProp<
         BottomTabNavigationProp<MainTabParamList, 'Dashboard'>,
@@ -58,3 +60,4 @@ export type ProfileScreenProps = {
     >;
     route: RouteProp<MainTabParamList, 'Profile'>;
 };
+

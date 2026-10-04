@@ -103,8 +103,6 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
             setLoadingLocation(true);
             const result: LocationResult = await requestAndFetchLocation();
             if (result.error) {
-                // Don't show alert on auto-fetch failure to avoid annoying the user on load
-                // Alert.alert('Error', 'Location permission denied or unavailable');
                 return;
             }
             if (result.coords) {
@@ -149,7 +147,7 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                             address: '',
                             password: '',
                             confirmPassword: '',
-                            coordinates: [86.2029, 22.8046], // Default Jamshedpur coordinates
+                            coordinates: [86.2029, 22.8046],
                         }}
                         validationSchema={registrationSchema}
                         onSubmit={handleRegister}

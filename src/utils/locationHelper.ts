@@ -2,11 +2,6 @@ import { Platform, PermissionsAndroid } from "react-native";
 import { PERMISSIONS, request, RESULTS, check, openSettings } from 'react-native-permissions';
 import Geolocation from 'react-native-geolocation-service';
 
-/**
- * Modernized Location Permission Helper
- * On Android: Uses built-in PermissionsAndroid for maximum reliability with system popups.
- * On iOS: Uses react-native-permissions.
- */
 const requestLocationPermission = async () => {
     try {
         if (Platform.OS === 'android') {
@@ -33,7 +28,6 @@ const requestLocationPermission = async () => {
             if (granted === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) return 'BLOCKED';
             return false;
         } else {
-            // iOS Logic
             const status = await check(PERMISSIONS.IOS.LOCATION_WHEN_IN_USE);
             if (status === RESULTS.GRANTED) return true;
             if (status === RESULTS.DENIED) {
@@ -65,7 +59,6 @@ export interface LocationResult {
 
 export const requestAndFetchLocation = async (): Promise<LocationResult> => {
     try {
-        // Ensure library is ready
         if (Platform.OS === 'ios') {
             await Geolocation.requestAuthorization('whenInUse');
         }
@@ -80,7 +73,6 @@ export const requestAndFetchLocation = async (): Promise<LocationResult> => {
             return { error: 'PERMISSION_DENIED' };
         }
 
-        // Permission is GRANTED, now fetch with high accuracy
         return new Promise((resolve) => {
             Geolocation.getCurrentPosition(
                 (position) => {
@@ -94,7 +86,7 @@ export const requestAndFetchLocation = async (): Promise<LocationResult> => {
                 {
                     enableHighAccuracy: true,
                     timeout: 20000,
-                    maximumAge: 0, // Force fresh location
+                    maximumAge: 0,
                     forceRequestLocation: true,
                     showLocationDialog: true,
                 }

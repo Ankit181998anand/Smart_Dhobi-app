@@ -10,7 +10,6 @@ const apiClient = axios.create({
   },
 });
 
-// Helper for safe JSON formatting in logs
 const safeJsonParse = (data: any) => {
   if (!data) return data;
   if (typeof data === 'object') return data;
@@ -21,7 +20,6 @@ const safeJsonParse = (data: any) => {
   }
 };
 
-// Request Interceptor
 apiClient.interceptors.request.use(
   (config) => {
     const { store } = require('../redux/store');
@@ -57,7 +55,6 @@ apiClient.interceptors.request.use(
   }
 );
 
-// Response Interceptor
 apiClient.interceptors.response.use(
   (response) => {
     const fullUrl = `${response.config.baseURL || ''}${response.config.url || ''}`;
@@ -136,3 +133,4 @@ apiClient.interceptors.response.use(
 );
 
 export default apiClient;
+

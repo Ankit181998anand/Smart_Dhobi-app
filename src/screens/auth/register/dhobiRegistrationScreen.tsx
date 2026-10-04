@@ -91,7 +91,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
     const [categories, setCategories] = useState<Category[]>([]);
     const [subcategoriesMap, setSubcategoriesMap] = useState<Record<string, Subcategory[]>>({});
 
-    // Step 3 Add Service Card State
     const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
     const [isCustomCat, setIsCustomCat] = useState<boolean>(false);
     const [customCatName, setCustomCatName] = useState<string>('');
@@ -348,7 +347,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                     ))}
                 </View>
 
-                {/* Bottom progress bar */}
                 <View style={styles.bottomBarContainer}>
                     <View
                         style={[
@@ -381,7 +379,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                     step={step}
                                     setFieldValue={setFieldValue}
                                     onEnterStep2={() => {
-                                        // Only auto-fetch if the field is empty to avoid overwriting manual edits
                                         if (!values.serviceArea) {
                                             handleFindServiceArea(setFieldValue);
                                         }
@@ -542,7 +539,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             Services Offered <Text style={{ color: COLORS.RED }}>*</Text>
                                         </Text>
 
-                                        {/* Form Card */}
                                         <View style={{
                                             backgroundColor: '#FAFAFA',
                                             borderRadius: 16,
@@ -551,7 +547,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             borderWidth: 1,
                                             borderColor: '#E5E7EB',
                                         }}>
-                                            {/* 1. Category Dropdown */}
                                             <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_700, marginBottom: 6 }}>
                                                 Category
                                             </Text>
@@ -588,8 +583,7 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                 />
                                             </TouchableOpacity>
 
-                                            {/* Category Custom Input */}
-                                            {isCustomCat && (
+                                             {isCustomCat && (
                                                 <View style={{ marginBottom: 14 }}>
                                                     <InputField
                                                         label=""
@@ -601,7 +595,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                 </View>
                                             )}
 
-                                            {/* Category Options Menu */}
                                             {showCatDropdown && (
                                                 <View style={{
                                                     backgroundColor: COLORS.WHITE,
@@ -656,7 +649,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                         </TouchableOpacity>
                                                     ))}
 
-                                                    {/* + Add new category option */}
                                                     <TouchableOpacity
                                                         style={{
                                                             paddingHorizontal: 14,
@@ -683,7 +675,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                 </View>
                                             )}
 
-                                            {/* 2. Subcategory Dropdown */}
                                             <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_700, marginBottom: 6 }}>
                                                 Subcategory
                                             </Text>
@@ -730,7 +721,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                 />
                                             </TouchableOpacity>
 
-                                            {/* Subcategory Custom Input */}
                                             {isCustomSubcat && (
                                                 <View style={{ marginBottom: 14 }}>
                                                     <InputField
@@ -743,7 +733,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                 </View>
                                             )}
 
-                                            {/* Subcategory Options Menu */}
                                             {showSubcatDropdown && (selectedCategory || isCustomCat) && (
                                                 <View style={{
                                                     backgroundColor: COLORS.WHITE,
@@ -786,7 +775,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                         </TouchableOpacity>
                                                     ))}
 
-                                                    {/* + Add new subcategory option */}
                                                     <TouchableOpacity
                                                         style={{
                                                             paddingHorizontal: 14,
@@ -810,7 +798,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                 </View>
                                             )}
 
-                                            {/* 3. Price Input */}
                                             <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_700, marginBottom: 6 }}>
                                                 Price (₹)
                                             </Text>
@@ -826,7 +813,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                 keyboardType="numeric"
                                             />
 
-                                            {/* 4. Add Service Full Width Button */}
                                             <TouchableOpacity
                                                 style={{
                                                     backgroundColor: '#8B5CF6',
@@ -867,7 +853,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                     const currentServices = values.services.filter(s => s.name && s.price);
                                                     setFieldValue('services', [...currentServices, newService]);
 
-                                                    // Reset Add Form
                                                     setSelectedCategory(null);
                                                     setIsCustomCat(false);
                                                     setCustomCatName('');
@@ -889,7 +874,6 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                             </TouchableOpacity>
                                         </View>
 
-                                        {/* Added Services List Display */}
                                         {values.services.filter(s => s.name && s.price).length > 0 && (
                                             <View style={{ marginTop: 8 }}>
                                                 <Text style={{ fontSize: 14, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.BLACK, marginBottom: 10 }}>

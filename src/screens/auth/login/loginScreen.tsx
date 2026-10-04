@@ -61,10 +61,21 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 
             const response = await authService.login(cleanedValues);
 
-            // Logic from docs: mainUserId mapping
             const userData = response.user;
-            const role = userData.role;
+            const role = (userData?.role || (response as any)?.role || '').toString().toLowerCase();
             const mainUserId = response.mainUserId;
+
+            if (role === 'admin') {
+                setIsLoading(false);
+                dispatch(loginFailure('Admin accounts cannot log in to the mobile app. Please use the Web Portal.'));
+                showMessage({
+                    message: 'Access Denied',
+                    description: 'Admin accounts cannot log in to the mobile application. Please use the Admin Web Portal.',
+                    type: 'danger',
+                    duration: 4000,
+                });
+                return;
+            }
 
             dispatch(loginSuccess({
                 token: response.token,
@@ -74,7 +85,6 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
                 }
             }));
 
-            // Register FCM Push Token
             try {
                 const { initFCM } = require('../../../services/fcmService');
                 initFCM();
@@ -84,8 +94,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 
             setIsLoading(false);
 
-            // Reset navigation stack so back button on Home exits app
-            const mappedRole = (role === 'user' ? 'customer' : role) as 'customer' | 'dhobi';
+            const mappedRole = (role === 'user' ? 'customer' : role) as 'customer' | 'dhobi' | 'rider';
             navigation.dispatch(
                 CommonActions.reset({
                     index: 0,

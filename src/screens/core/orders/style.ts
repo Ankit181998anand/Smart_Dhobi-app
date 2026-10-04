@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
       detailValueAmount: {
         fontSize: 14,
         fontFamily: FONT_FAMILY_SEMIBOLD,
-        color: '#28a745', // Green for amount
+        color: '#28a745',
       },
       orderFooter: {
         flexDirection: 'row',
@@ -183,13 +183,13 @@ const styles = StyleSheet.create({
         borderRadius: 5,
       },
       statusAccepted: {
-        backgroundColor: '#d4edda', // Light green
+        backgroundColor: '#d4edda',
       },
       statusPending: {
-        backgroundColor: '#fff3cd', // Light yellow
+        backgroundColor: '#fff3cd',
       },
       statusCompleted: {
-        backgroundColor: '#cfe2ff', // Light blue
+        backgroundColor: '#cfe2ff',
       },
     statusText: {
         fontSize: 11,
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
         paddingVertical: 5,
         paddingHorizontal: 10,
         borderRadius: 5,
-        backgroundColor: '#e7f0fa', // Light blue background
+        backgroundColor: '#e7f0fa',
         gap: 7
       },
       viewButtonText: {

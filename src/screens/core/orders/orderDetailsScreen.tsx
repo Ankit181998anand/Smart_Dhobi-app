@@ -28,6 +28,8 @@ import { showMessage } from 'react-native-flash-message';
 import LinearGradient from 'react-native-linear-gradient';
 import moment from 'moment';
 import { WebView } from 'react-native-webview';
+// @ts-ignore
+import RazorpayCheckout from 'react-native-razorpay';
 
 type OrderDetailsRouteProp = RouteProp<RootStackParamList, 'OrderDetails'>;
 
@@ -42,6 +44,7 @@ const OrderDetailsScreen = () => {
     const [order, setOrder] = useState<Order | null>(null);
     const [timeline, setTimeline] = useState<any[]>([]);
     const [updatingStatus, setUpdatingStatus] = useState(false);
+    const [paying, setPaying] = useState(false);
 
     const fetchOrderDetails = useCallback(async () => {
         try {
@@ -173,7 +176,14 @@ const OrderDetailsScreen = () => {
         try {
             setUpdatingStatus(true);
             console.log("[ORDER DETAILS] Updating status to:", newStatus);
-            const res = await orderService.updateStatus(orderId, newStatus);
+            let res: any;
+            if (newStatus === 'accepted') {
+                res = await orderService.acceptOrder(orderId);
+            } else if (newStatus === 'ready') {
+                res = await orderService.markReadyForDelivery(orderId);
+            } else {
+                res = await orderService.updateStatus(orderId, newStatus);
+            }
             console.log("[ORDER DETAILS] Status updated response:", res);
             if (res?.data) {
                 setOrder(res.data);
@@ -194,6 +204,100 @@ const OrderDetailsScreen = () => {
             });
         } finally {
             setUpdatingStatus(false);
+        }
+    };
+
+    const handlePayNow = async (targetOrder: Order) => {
+        try {
+            setPaying(true);
+            const primaryId = targetOrder.orderId || targetOrder._id;
+            const fallbackId = targetOrder._id || targetOrder.orderId;
+
+            let initiateResponse: any;
+            try {
+                initiateResponse = await orderService.initiatePayment({ orderId: primaryId });
+            } catch (initErr: any) {
+                if (initErr?.response?.status === 404 && fallbackId !== primaryId) {
+                    console.log("[PAY NOW] 404 with primary ID, retrying with fallback ID:", fallbackId);
+                    initiateResponse = await orderService.initiatePayment({ orderId: fallbackId });
+                } else {
+                    throw initErr;
+                }
+            }
+
+            if (!initiateResponse?.success) {
+                throw new Error(initiateResponse?.message || "Failed to initiate online payment");
+            }
+
+            const { razorpayOrderId, key, amount, currency } = initiateResponse.data;
+
+            const options = {
+                description: 'Smart Dhobi Laundry Service',
+                image: 'https://i.imgur.com/3g7nmJC.png',
+                currency: currency,
+                key: key,
+                amount: amount,
+                name: 'Smart Dhobi',
+                order_id: razorpayOrderId,
+                prefill: {
+                    email: user?.email || '',
+                    contact: user?.mobile || '',
+                    name: user?.name || ''
+                },
+                theme: { color: COLORS.PURPLE_600 }
+            };
+
+            RazorpayCheckout.open(options).then(async (data: any) => {
+                try {
+                    let verifyResponse: any;
+                    try {
+                        verifyResponse = await orderService.verifyPayment({
+                            orderId: primaryId,
+                            razorpayOrderId: data.razorpay_order_id,
+                            razorpayPaymentId: data.razorpay_payment_id,
+                            razorpaySignature: data.razorpay_signature
+                        });
+                    } catch (verErr: any) {
+                        if (verErr?.response?.status === 404 && fallbackId !== primaryId) {
+                            verifyResponse = await orderService.verifyPayment({
+                                orderId: fallbackId,
+                                razorpayOrderId: data.razorpay_order_id,
+                                razorpayPaymentId: data.razorpay_payment_id,
+                                razorpaySignature: data.razorpay_signature
+                            });
+                        } else {
+                            throw verErr;
+                        }
+                    }
+
+                    if (verifyResponse?.success) {
+                        showMessage({
+                            message: "Payment Successful",
+                            description: "Payment verified successfully!",
+                            type: "success"
+                        });
+                        fetchOrderDetails();
+                    } else {
+                        Alert.alert("Payment Verification Failed", "Payment verification could not be completed.");
+                    }
+                } catch (err: any) {
+                    console.error("Payment verification error:", err);
+                    Alert.alert("Payment Error", err?.message || "Failed to verify payment with server.");
+                }
+            }).catch((error: any) => {
+                console.log("[RAZORPAY CANCELLED/FAILED]", error);
+                Alert.alert("Payment Cancelled", error?.description || "Payment process was cancelled.");
+            });
+        } catch (error: any) {
+            console.error("[PAY NOW ERROR]", error);
+            const msg = error?.response?.data?.message || error?.message || "Failed to start payment";
+            showMessage({
+                message: "Payment Failed",
+                description: msg,
+                type: "danger"
+            });
+        } finally {
+            setPaying(false);
         }
     };
 
@@ -242,7 +346,6 @@ const OrderDetailsScreen = () => {
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ flexGrow: 1, paddingBottom: 40 }}
             >
-                {/* Header Background Gradient */}
                 <LinearGradient
                     colors={[COLORS.PURPLE_700, COLORS.PURPLE_300]}
                     style={styles.premiumHeader}
@@ -262,7 +365,6 @@ const OrderDetailsScreen = () => {
                 </LinearGradient>
 
                 <View style={styles.contentOverlay}>
-                    {/* Customer / Partner Card */}
                     {(() => {
                         const rawUser = order.userId as any;
                         const rawProvider = order.providerId as any;
@@ -349,7 +451,6 @@ const OrderDetailsScreen = () => {
                         );
                     })()}
 
-                    {/* Order Items Card */}
                     <View style={styles.premiumCard}>
                         <View style={styles.cardHeaderRow}>
                             <Text style={styles.cardTitlePremium}>Items Ordered</Text>
@@ -373,7 +474,6 @@ const OrderDetailsScreen = () => {
                         </View>
                     </View>
 
-                    {/* Payment Details Card */}
                     <View style={styles.premiumCard}>
                         <View style={styles.cardHeaderRow}>
                             <Text style={styles.cardTitlePremium}>Payment Details</Text>
@@ -405,9 +505,28 @@ const OrderDetailsScreen = () => {
                                 </Text>
                             </View>
                         ) : null}
+
+                        {!isDhobi && user?.role !== 'rider' && !['completed', 'paid'].includes((order.paymentStatus || '').toLowerCase()) && order.status !== 'cancelled' && (
+                            <TouchableOpacity
+                                style={[styles.primaryActionBtn, { marginTop: 12 }]}
+                                onPress={() => handlePayNow(order)}
+                                disabled={paying}
+                                activeOpacity={0.8}
+                            >
+                                <LinearGradient
+                                    colors={['#10B981', '#059669']}
+                                    style={styles.actionGradient}
+                                >
+                                    {paying ? (
+                                        <ActivityIndicator color={COLORS.WHITE} />
+                                    ) : (
+                                        <Text style={styles.actionButtonText}>Proceed to Payment (₹{order.amount})</Text>
+                                    )}
+                                </LinearGradient>
+                            </TouchableOpacity>
+                        )}
                     </View>
 
-                    {/* Locations Card */}
                     <View style={styles.premiumCard}>
                         <Text style={styles.cardTitlePremium}>Tracking Details</Text>
                         <View style={styles.trackingContainer}>
@@ -435,7 +554,6 @@ const OrderDetailsScreen = () => {
                         </View>
                     </View>
 
-                    {/* Pickup & Delivery Map Card */}
                     {(() => {
                         const pCoords = (order as any).pickupLocation?.coordinates;
                         const dCoords = (order as any).deliveryLocation?.coordinates;
@@ -571,7 +689,6 @@ const OrderDetailsScreen = () => {
                         );
                     })()}
 
-                    {/* Rider Status Card (Only If Real Riders Assigned) */}
                     {(() => {
                         const hasPickupRider = !!(
                             order.pickupRider &&
@@ -596,7 +713,6 @@ const OrderDetailsScreen = () => {
                                     </View>
                                 </View>
 
-                                {/* Pickup Rider Info */}
                                 {hasPickupRider ? (
                                     <View style={{
                                         backgroundColor: '#FAF5FF',
@@ -620,7 +736,6 @@ const OrderDetailsScreen = () => {
                                             </View>
                                         </View>
 
-                                        {/* Rider Contact if available */}
                                         {typeof order.pickupRider!.riderId === 'object' && (order.pickupRider!.riderId as any)?.name ? (
                                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: COLORS.WHITE, padding: 10, borderRadius: 10, marginBottom: 10 }}>
                                                 <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_800 }}>
@@ -638,7 +753,6 @@ const OrderDetailsScreen = () => {
                                             </View>
                                         ) : null}
 
-                                        {/* Timestamps List */}
                                         <View style={{ gap: 8, paddingLeft: 4 }}>
                                             {order.pickupRider!.assignedAt ? (
                                                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -667,7 +781,6 @@ const OrderDetailsScreen = () => {
                                     </View>
                                 ) : null}
 
-                                {/* Delivery Rider Info */}
                                 {hasDeliveryRider ? (
                                     <View style={{
                                         backgroundColor: '#F0FDF4',
@@ -690,7 +803,6 @@ const OrderDetailsScreen = () => {
                                             </View>
                                         </View>
 
-                                        {/* Rider Contact if available */}
                                         {typeof order.deliveryRider!.riderId === 'object' && (order.deliveryRider!.riderId as any)?.name ? (
                                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: COLORS.WHITE, padding: 10, borderRadius: 10, marginBottom: 10 }}>
                                                 <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_800 }}>
@@ -708,7 +820,6 @@ const OrderDetailsScreen = () => {
                                             </View>
                                         ) : null}
 
-                                        {/* Response Status if present */}
                                         {order.deliveryRider!.response ? (
                                             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, paddingLeft: 4 }}>
                                                 <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GREEN_700, backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
@@ -717,7 +828,6 @@ const OrderDetailsScreen = () => {
                                             </View>
                                         ) : null}
 
-                                        {/* Timestamps List */}
                                         <View style={{ gap: 8, paddingLeft: 4 }}>
                                             {order.deliveryRider!.assignedAt ? (
                                                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -757,7 +867,6 @@ const OrderDetailsScreen = () => {
                         );
                     })()}
 
-                    {/* Order Activity Timeline Card */}
                     {timeline && timeline.length > 0 ? (
                         <View style={styles.premiumCard}>
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -792,8 +901,7 @@ const OrderDetailsScreen = () => {
                                                     'Admin';
 
                                     return (
-                                        <View key={index} style={{ flexDirection: 'row', marginBottom: isLast ? 0 : 16, position: 'relative' }}>
-                                            {/* Vertical Line */}
+                                        <View key={item._id || index} style={{ flexDirection: 'row', marginBottom: 16, position: 'relative' }}>
                                             {!isLast && (
                                                 <View
                                                     style={{
@@ -808,7 +916,6 @@ const OrderDetailsScreen = () => {
                                                 />
                                             )}
 
-                                            {/* Node Circle */}
                                             <View
                                                 style={{
                                                     width: 24,
@@ -826,7 +933,6 @@ const OrderDetailsScreen = () => {
                                                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: roleColor }} />
                                             </View>
 
-                                            {/* Content Block */}
                                             <View style={{ flex: 1, backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
                                                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                                                     <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.BLACK, flex: 1, marginRight: 8 }}>
@@ -871,66 +977,61 @@ const OrderDetailsScreen = () => {
                         </View>
                     ) : null}
 
-                    {/* Dhobi Actions */}
                     {isDhobi && (
                         <View style={styles.actionSectionPremium}>
-                            {!['ready', 'completed', 'delivered', 'cancelled'].includes(currentStatus) && (
+                            {currentStatus === 'pending' && (
                                 <>
-                                    <Text style={styles.cardTitlePremium}>Update Status</Text>
+                                    <Text style={styles.cardTitlePremium}>Order Action</Text>
                                     <View style={styles.actionButtons}>
-                                        {currentStatus === 'pending' && (
-                                            <TouchableOpacity
-                                                style={[styles.primaryActionBtn, { backgroundColor: COLORS.BLUE_600 }]}
-                                                onPress={() => handleUpdateStatus('accepted')}
-                                                disabled={updatingStatus}
+                                        <TouchableOpacity
+                                            style={[styles.primaryActionBtn, { backgroundColor: COLORS.BLUE_600 }]}
+                                            onPress={() => handleUpdateStatus('accepted')}
+                                            disabled={updatingStatus}
+                                        >
+                                            <LinearGradient
+                                                colors={['#3B82F6', '#2563EB']}
+                                                style={styles.actionGradient}
                                             >
-                                                <LinearGradient
-                                                    colors={['#3B82F6', '#2563EB']}
-                                                    style={styles.actionGradient}
-                                                >
-                                                    {updatingStatus ? <ActivityIndicator color={COLORS.WHITE} /> : <Text style={styles.actionButtonText}>Accept Order</Text>}
-                                                </LinearGradient>
-                                            </TouchableOpacity>
-                                        )}
-                                        {currentStatus === 'accepted' && (
-                                            <TouchableOpacity
-                                                style={styles.primaryActionBtn}
-                                                onPress={() => handleUpdateStatus('in_progress')}
-                                                disabled={updatingStatus}
-                                            >
-                                                <LinearGradient
-                                                    colors={['#8B5CF6', '#7C3AED']}
-                                                    style={styles.actionGradient}
-                                                >
-                                                    {updatingStatus ? <ActivityIndicator color={COLORS.WHITE} /> : <Text style={styles.actionButtonText}>Start Washing (In Progress)</Text>}
-                                                </LinearGradient>
-                                            </TouchableOpacity>
-                                        )}
-                                        {currentStatus === 'in_progress' && (
-                                            <TouchableOpacity
-                                                style={styles.primaryActionBtn}
-                                                onPress={() => handleUpdateStatus('ready')}
-                                                disabled={updatingStatus}
-                                            >
-                                                <LinearGradient
-                                                    colors={['#A855F7', '#9333EA']}
-                                                    style={styles.actionGradient}
-                                                >
-                                                    {updatingStatus ? <ActivityIndicator color={COLORS.WHITE} /> : <Text style={styles.actionButtonText}>Mark as Ready</Text>}
-                                                </LinearGradient>
-                                            </TouchableOpacity>
-                                        )}
+                                                {updatingStatus ? <ActivityIndicator color={COLORS.WHITE} /> : <Text style={styles.actionButtonText}>Accept Order</Text>}
+                                            </LinearGradient>
+                                        </TouchableOpacity>
 
-                                        {/* Cancel Option */}
-                                        {['pending', 'accepted', 'in_progress'].includes(currentStatus) && (
-                                            <TouchableOpacity
-                                                style={styles.cancelActionBtn}
-                                                onPress={() => handleUpdateStatus('cancelled')}
-                                                disabled={updatingStatus}
+                                        <TouchableOpacity
+                                            style={styles.cancelActionBtn}
+                                            onPress={() => handleUpdateStatus('cancelled')}
+                                            disabled={updatingStatus}
+                                        >
+                                            <Text style={styles.cancelActionText}>Cancel Order</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                </>
+                            )}
+
+                            {currentStatus === 'accepted' && (
+                                <View style={[styles.successBannerPremium, { backgroundColor: '#EFF6FF' }]}>
+                                    <SvgXml xml={SVG_ICON.Check_Circle(COLORS.BLUE_600)} width={24} height={24} />
+                                    <Text style={[styles.successBannerText, { color: COLORS.BLUE_700 }]}>
+                                        Order Accepted. Waiting for pickup rider to collect items and drop at your shop.
+                                    </Text>
+                                </View>
+                            )}
+
+                            {currentStatus === 'in_progress' && (
+                                <>
+                                    <Text style={styles.cardTitlePremium}>Order Action</Text>
+                                    <View style={styles.actionButtons}>
+                                        <TouchableOpacity
+                                            style={styles.primaryActionBtn}
+                                            onPress={() => handleUpdateStatus('ready')}
+                                            disabled={updatingStatus}
+                                        >
+                                            <LinearGradient
+                                                colors={['#A855F7', '#9333EA']}
+                                                style={styles.actionGradient}
                                             >
-                                                <Text style={styles.cancelActionText}>Cancel Order</Text>
-                                            </TouchableOpacity>
-                                        )}
+                                                {updatingStatus ? <ActivityIndicator color={COLORS.WHITE} /> : <Text style={styles.actionButtonText}>Mark as Ready for Delivery</Text>}
+                                            </LinearGradient>
+                                        </TouchableOpacity>
                                     </View>
                                 </>
                             )}
@@ -938,7 +1039,9 @@ const OrderDetailsScreen = () => {
                             {currentStatus === 'ready' && (
                                 <View style={[styles.successBannerPremium, { backgroundColor: '#F3E8FF' }]}>
                                     <SvgXml xml={SVG_ICON.Check_Circle(COLORS.PURPLE_600)} width={24} height={24} />
-                                    <Text style={[styles.successBannerText, { color: COLORS.PURPLE_700 }]}>Order Marked as Ready for Delivery</Text>
+                                    <Text style={[styles.successBannerText, { color: COLORS.PURPLE_700 }]}>
+                                        Order Marked as Ready. Waiting for delivery rider to pick up from your shop.
+                                    </Text>
                                 </View>
                             )}
 
