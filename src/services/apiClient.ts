@@ -28,8 +28,20 @@ apiClient.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-    
-    const fullUrl = `${config.baseURL || ''}${config.url || ''}`;
+
+    let fullUrl = `${config.baseURL || ''}${config.url || ''}`;
+    if (config.params && Object.keys(config.params).length > 0) {
+      const searchParams = new URLSearchParams();
+      Object.entries(config.params).forEach(([key, val]) => {
+        if (val !== undefined && val !== null) {
+          searchParams.append(key, String(val));
+        }
+      });
+      const queryString = searchParams.toString();
+      if (queryString) {
+        fullUrl += (fullUrl.includes('?') ? '&' : '?') + queryString;
+      }
+    }
     const method = (config.method || 'GET').toUpperCase();
 
     console.log(`==================== [API REQUEST START] ====================`);
@@ -57,7 +69,19 @@ apiClient.interceptors.request.use(
 
 apiClient.interceptors.response.use(
   (response) => {
-    const fullUrl = `${response.config.baseURL || ''}${response.config.url || ''}`;
+    let fullUrl = `${response.config.baseURL || ''}${response.config.url || ''}`;
+    if (response.config.params && Object.keys(response.config.params).length > 0) {
+      const searchParams = new URLSearchParams();
+      Object.entries(response.config.params).forEach(([key, val]) => {
+        if (val !== undefined && val !== null) {
+          searchParams.append(key, String(val));
+        }
+      });
+      const queryString = searchParams.toString();
+      if (queryString) {
+        fullUrl += (fullUrl.includes('?') ? '&' : '?') + queryString;
+      }
+    }
     const method = (response.config.method || 'GET').toUpperCase();
 
     console.log(`==================== [API RESPONSE SUCCESS] ====================`);
@@ -93,9 +117,10 @@ apiClient.interceptors.response.use(
       const state = store.getState();
 
       if (state.auth.isAuthenticated) {
+        const currentToken = state.auth.token;
         try {
           const { removeFCMListeners, clearFCMToken } = require('./fcmService');
-          clearFCMToken().catch(() => {});
+          clearFCMToken(currentToken).catch(() => {});
           removeFCMListeners();
         } catch (fcmErr) {
           console.error('[API CLIENT] Error removing FCM listeners:', fcmErr);
@@ -104,13 +129,11 @@ apiClient.interceptors.response.use(
         store.dispatch(logout());
 
         try {
-          const { showMessage } = require('react-native-flash-message');
-          showMessage({
-            message: isUserNotFound ? "Account Not Found" : "Session Expired",
-            description: isUserNotFound ? "User account not found. Redirecting to login." : "Your session has expired. Please log in again.",
-            type: "danger",
-            duration: 3000,
-          });
+          const { showToastError } = require('../utils/toast');
+          showToastError(
+            isUserNotFound ? "Account Not Found" : "Session Expired",
+            isUserNotFound ? "User account not found. Redirecting to login." : "Your session has expired. Please log in again."
+          );
         } catch (msgErr) {
           console.error('[API CLIENT] Flash message error:', msgErr);
         }

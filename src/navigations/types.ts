@@ -28,6 +28,7 @@ export type RootStackParamList = {
     RiderSchedule: undefined;
     RiderDocuments: undefined;
     RiderOrderHistory: undefined;
+    RefundHistory: undefined;
 };
 
 export type MainTabParamList = {

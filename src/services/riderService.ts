@@ -60,12 +60,36 @@ export const riderService = {
     return response.data;
   },
 
-  getTasks: async (status?: 'pending' | 'active' | 'completed' | string): Promise<{ success: boolean; data: RiderTask[] }> => {
-    const params: Record<string, string> = {};
+  getTasks: async (
+    status?: 'pending' | 'active' | 'completed' | string,
+    params?: { page?: number; limit?: number; pageSize?: number }
+  ): Promise<{
+    success: boolean;
+    data: RiderTask[];
+    pagination?: {
+      currentPage?: number;
+      page?: number;
+      pageSize?: number;
+      limit?: number;
+      totalItems?: number;
+      totalPages?: number;
+      hasNextPage?: boolean;
+      hasPreviousPage?: boolean;
+    };
+  }> => {
+    const queryParams: Record<string, any> = {};
     if (status && status !== 'all') {
-      params.status = status;
+      queryParams.status = status;
     }
-    const response = await apiClient.get('/riders/tasks', { params });
+    if (params?.page) {
+      queryParams.page = params.page;
+    }
+    if (params?.limit || params?.pageSize) {
+      const size = params?.pageSize || params?.limit || 20;
+      queryParams.limit = size;
+      queryParams.pageSize = size;
+    }
+    const response = await apiClient.get('/riders/tasks', { params: queryParams });
     return response.data;
   },
 
@@ -141,6 +165,20 @@ export const riderService = {
 
   getAnalytics: async (): Promise<{ success: boolean; data: RiderAnalytics }> => {
     const response = await apiClient.get('/riders/analytics');
+    return response.data;
+  },
+
+  collectCash: async (orderId: string): Promise<{
+    success: boolean;
+    message: string;
+    data: {
+      orderId: string;
+      paymentStatus: string;
+      amount: number;
+      collectedAt: string;
+    };
+  }> => {
+    const response = await apiClient.patch(`/riders/order/${orderId}/collect-cash`, {});
     return response.data;
   },
 };

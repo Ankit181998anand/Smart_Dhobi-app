@@ -3,7 +3,7 @@ import { StatusBar, Animated } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigations/types";
 import FastImage from 'react-native-fast-image';
-import styles from "./style";
+import styles from "./styles";
 import { useSelector, useDispatch } from "react-redux";
 import type { RootState } from "../../redux/store";
 import { logout } from "../../redux/slices/authSlice";

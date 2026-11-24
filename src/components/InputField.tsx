@@ -10,7 +10,7 @@ import {
   ActivityIndicator,
   ViewStyle,
 } from 'react-native';
-import { FONT_FAMILY_MEDIUM, FONT_FAMILY_SEMIBOLD } from '../utils/constant';
+import COLORS, { FONT_FAMILY_MEDIUM, FONT_FAMILY_SEMIBOLD } from '../utils/constant';
 import { SvgXml } from 'react-native-svg';
 
 interface InputFieldProps extends TextInputProps {
@@ -36,7 +36,7 @@ const InputField: React.FC<InputFieldProps> = ({
   value,
   onChangeText,
   placeholder,
-  placeholderTextColor = '#9CA3AF',
+  placeholderTextColor = COLORS.GRAY_400,
   numberOfLines = 1,
   keyboardType = 'default',
   onIconPress,
@@ -70,7 +70,7 @@ const InputField: React.FC<InputFieldProps> = ({
     onChangeText(cleaned);
   };
 
-  const hasError = !!error && (touched || (value && value.length > 0));
+  const hasError = !!error && !!touched;
 
   return (
     <View style={[styles.wrapper, containerStyle]}>
@@ -85,7 +85,7 @@ const InputField: React.FC<InputFieldProps> = ({
         {iconSource && (
           <TouchableOpacity onPress={onIconPress} disabled={loading}>
             {loading ? (
-              <ActivityIndicator size="small" color="#A855F7" />
+              <ActivityIndicator size="small" color={COLORS.PURPLE_500} />
             ) : (
               <SvgXml
                 xml={iconSource}
@@ -145,27 +145,27 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     marginBottom: 5,
-    color: '#374151',
+    color: COLORS.GRAY_700,
     fontFamily: FONT_FAMILY_SEMIBOLD,
   },
   inputBox: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.BORDER_LIGHT,
     paddingHorizontal: 12,
     paddingVertical: 2,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.WHITE,
     minHeight: 48,
   },
   inputBoxFocused: {
-    borderColor: '#7C3AED',
-    backgroundColor: '#FFFFFF',
+    borderColor: COLORS.VIOLET_600,
+    backgroundColor: COLORS.WHITE,
   },
   inputBoxError: {
-    borderColor: '#EF4444',
-    backgroundColor: '#FEF2F2',
+    borderColor: COLORS.ERROR,
+    backgroundColor: COLORS.RED_50,
   },
   icon: {
     marginRight: 10,
@@ -177,13 +177,13 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    color: '#1E293B',
+    color: COLORS.SLATE_800,
     fontFamily: FONT_FAMILY_MEDIUM,
     fontSize: 14,
     paddingVertical: 8,
   },
   errorText: {
-    color: '#DC2626',
+    color: COLORS.RED_600,
     fontSize: 11.5,
     fontFamily: FONT_FAMILY_SEMIBOLD,
     marginTop: 4,

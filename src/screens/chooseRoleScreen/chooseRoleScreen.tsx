@@ -8,7 +8,7 @@ import LinearGradient from "react-native-linear-gradient";
 import { SvgXml } from "react-native-svg";
 import COLORS from "../../utils/constant";
 import { SVG_ICON } from "../../assets/Svg/svgIcon";
-import styles from "./style";
+import styles from "./styles";
 
 type ChooseRoleScreenProps = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'ChooseRole'>;

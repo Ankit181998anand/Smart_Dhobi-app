@@ -12,7 +12,7 @@ import { CommonActions, useIsFocused } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../navigations/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import styles from '../register/styles';
+import styles from './styles';
 import Header from '../../../components/Header';
 import { Formik } from 'formik';
 import { loginSchema } from '../../../utils/validationSchema';
@@ -23,8 +23,7 @@ import { SVG_ICON } from '../../../assets/Svg/svgIcon';
 import { authService } from '../../../services/authService';
 import { useDispatch } from 'react-redux';
 import { loginFailure, loginStart, loginSuccess } from '../../../redux/slices/authSlice';
-
-import { showMessage } from 'react-native-flash-message';
+import { showToastError, showToastWarning, showValidationToast } from '../../../utils/toast';
 
 type LoginScreenProps = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'Login'>;
@@ -68,12 +67,10 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
             if (role === 'admin') {
                 setIsLoading(false);
                 dispatch(loginFailure('Admin accounts cannot log in to the mobile app. Please use the Web Portal.'));
-                showMessage({
-                    message: 'Access Denied',
-                    description: 'Admin accounts cannot log in to the mobile application. Please use the Admin Web Portal.',
-                    type: 'danger',
-                    duration: 4000,
-                });
+                showToastError(
+                    'Access Denied',
+                    'Admin accounts cannot log in to the mobile application. Please use the Admin Web Portal.'
+                );
                 return;
             }
 
@@ -119,12 +116,10 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
                 const rawMobile = responseData.mobile || '';
                 const cleanedMobile = cleanMobileNumber(rawMobile);
 
-                showMessage({
-                    message: "Verification Required",
-                    description: responseData.message || "Please verify your mobile number to continue.",
-                    type: "warning",
-                    duration: 4000,
-                });
+                showToastWarning(
+                    "Verification Required",
+                    responseData.message || "Please verify your mobile number to continue."
+                );
 
                 navigation.navigate('VerifyOTP', {
                     mobile: cleanedMobile,
@@ -136,17 +131,13 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 
             const errorMsg = responseData?.message || responseData?.error || error.message || "Invalid email or password";
             dispatch(loginFailure(errorMsg));
-            showMessage({
-                message: errorMsg,
-                type: "danger",
-                duration: 3000,
-            });
+            showToastError(errorMsg);
         }
     };
 
     return (
         <SafeAreaView style={[styles.container,]}>
-            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: '#f6f0fc', }} />
+            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: COLORS.HEADER_BG }} />
 
             <View style={styles.rightSection}>
                 <Header
@@ -156,12 +147,12 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
                 />
                 <KeyboardAvoidingView
                     style={{ flex: 1 }}
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                     keyboardVerticalOffset={Platform.OS === 'ios' ? 40 : 0}
                 >
                     <ScrollView
                         style={{ flex: 1 }}
-                        contentContainerStyle={{ paddingBottom: 50 }}
+                        contentContainerStyle={{ paddingBottom: 20 }}
                         keyboardShouldPersistTaps="handled"
                         showsVerticalScrollIndicator={false}
                     >
@@ -173,7 +164,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
                             validationSchema={loginSchema}
                             onSubmit={handleLogin}
                         >
-                            {({ setFieldValue, handleBlur, handleSubmit, values, errors, touched }) => (
+                            {({ setFieldValue, handleBlur, handleSubmit, values, errors, touched, validateForm, setTouched }) => (
                                 <View style={styles.inputContainer}>
                                     <InputField
                                         label="Email Address"
@@ -186,7 +177,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
                                         autoCapitalize={'none'}
                                         maxLength={80}
                                         error={errors.email}
-                                        touched={touched.email || values.email.length > 5}
+                                        touched={touched.email}
                                     />
 
                                     <InputField
@@ -212,7 +203,22 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 
                                     <GradientButton
                                         title="Sign in to Dashboard"
-                                        onPress={() => handleSubmit()}
+                                        loadingTitle="Signing in..."
+                                        onPress={async () => {
+                                            const formErrors = await validateForm();
+                                            if (Object.keys(formErrors).length > 0) {
+                                                const touchedAll: Record<string, boolean> = {};
+                                                Object.keys(formErrors).forEach(k => { touchedAll[k] = true; });
+                                                setTouched(touchedAll);
+                                                const firstError = Object.values(formErrors)[0];
+                                                showValidationToast(
+                                                    'Required Fields Missing',
+                                                    typeof firstError === 'string' ? firstError : 'Please fill all mandatory fields'
+                                                );
+                                                return;
+                                            }
+                                            handleSubmit();
+                                        }}
                                         type="filled"
                                         containerStyle={{ marginBottom: 10 }}
                                         rightIcon={SVG_ICON.arrow_Right(COLORS.WHITE)}
@@ -236,3 +242,4 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
 };
 
 export default LoginScreen;
+

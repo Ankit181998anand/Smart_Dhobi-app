@@ -17,7 +17,7 @@ import COLORS, {
   FONT_FAMILY_SEMIBOLD,
 } from '../utils/constant';
 
-import { showMessage } from 'react-native-flash-message';
+import { showToastError, showToastWarning } from '../utils/toast';
 
 export interface PickedFile {
   uri: string;
@@ -54,7 +54,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = memo(({
 
       if (res.didCancel) return;
       if (res.errorCode) {
-        showMessage({ message: res.errorMessage || 'Camera access error', type: 'danger' });
+        showToastError('Camera Error', res.errorMessage || 'Camera access error');
         return;
       }
 
@@ -71,13 +71,12 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = memo(({
     } catch (err: any) {
       const msg = err?.message || String(err);
       if (msg.includes('null') || msg.includes('undefined')) {
-        showMessage({
-          message: 'Rebuilding Native App',
-          description: 'Installing native camera module into APK. Please wait a few seconds or use Demo Sample Photo.',
-          type: 'warning',
-        });
+        showToastWarning(
+          'Rebuilding Native App',
+          'Installing native camera module into APK. Please wait a few seconds or use Demo Sample Photo.'
+        );
       } else {
-        showMessage({ message: msg, type: 'danger' });
+        showToastError('Camera Error', msg);
       }
     }
   }, [onFileSelected]);
@@ -92,7 +91,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = memo(({
 
       if (res.didCancel) return;
       if (res.errorCode) {
-        showMessage({ message: res.errorMessage || 'Gallery access error', type: 'danger' });
+        showToastError('Gallery Error', res.errorMessage || 'Gallery access error');
         return;
       }
 
@@ -109,13 +108,12 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = memo(({
     } catch (err: any) {
       const msg = err?.message || String(err);
       if (msg.includes('null') || msg.includes('undefined')) {
-        showMessage({
-          message: 'Rebuilding Native App',
-          description: 'Installing native gallery module into APK. Please wait a few seconds or use Demo Sample Photo.',
-          type: 'warning',
-        });
+        showToastWarning(
+          'Rebuilding Native App',
+          'Installing native gallery module into APK. Please wait a few seconds or use Demo Sample Photo.'
+        );
       } else {
-        showMessage({ message: msg, type: 'danger' });
+        showToastError('Gallery Error', msg);
       }
     }
   }, [onFileSelected]);
@@ -149,7 +147,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = memo(({
                 onPress={handleCamera}
                 activeOpacity={0.7}
               >
-                <View style={[styles.iconCircle, { backgroundColor: '#EFF6FF' }]}>
+                <View style={[styles.iconCircle, { backgroundColor: COLORS.BLUE_50 }]}>
                   <SvgXml xml={SVG_ICON.Camera_Icon ? SVG_ICON.Camera_Icon(COLORS.BLUE_600) : SVG_ICON.Upload_Icon(COLORS.BLUE_600)} width={22} height={22} />
                 </View>
                 <View style={{ flex: 1 }}>
@@ -163,7 +161,7 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = memo(({
                 onPress={handleGallery}
                 activeOpacity={0.7}
               >
-                <View style={[styles.iconCircle, { backgroundColor: '#FAF5FF' }]}>
+                <View style={[styles.iconCircle, { backgroundColor: COLORS.PURPLE_50 }]}>
                   <SvgXml xml={SVG_ICON.Upload_Icon(COLORS.PURPLE_600)} width={22} height={22} />
                 </View>
                 <View style={{ flex: 1 }}>
@@ -178,7 +176,10 @@ const ImagePickerModal: React.FC<ImagePickerModalProps> = memo(({
                   onPress={onUseSample}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.sampleBtnText}>⚡ Use Demo Sample Photo</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                    <SvgXml xml={SVG_ICON.Bolt_Icon(COLORS.AMBER_600)} width={16} height={16} style={{ marginRight: 6 }} />
+                    <Text style={styles.sampleBtnText}>Use Demo Sample Photo</Text>
+                  </View>
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -194,7 +195,7 @@ export default ImagePickerModal;
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: COLORS.OVERLAY_BLACK_50,
     justifyContent: 'flex-end',
   },
   container: {
@@ -203,7 +204,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     padding: 20,
     paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    shadowColor: '#000',
+    shadowColor: COLORS.BLACK,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
     shadowRadius: 10,
@@ -235,11 +236,11 @@ const styles = StyleSheet.create({
   optionCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: COLORS.SLATE_50,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: COLORS.BORDER_LIGHT,
     gap: 12,
   },
   iconCircle: {

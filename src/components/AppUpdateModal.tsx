@@ -19,16 +19,16 @@ const MARKET_URL = 'market://details?id=com.smartdhobi';
 
 const UPDATE_ROCKET_ICON = `
 <svg width="56" height="56" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M12 2C12 2 16.5 3.5 18 8C19.5 12.5 17.5 16 17.5 16L15 13.5L12 16.5L10.5 15L13.5 12L11 9.5C11 9.5 7.5 11.5 3 10C-1.5 8.5 2 2 2 2" stroke="#7C3AED" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M14.5 9.5C14.5 10.0523 14.0523 10.5 13.5 10.5C12.9477 10.5 12.5 10.0523 12.5 9.5C12.5 8.94772 12.9477 8.5 13.5 8.5C14.0523 8.5 14.5 8.94772 14.5 9.5Z" fill="#7C3AED"/>
-<path d="M4.5 19.5L7.5 16.5" stroke="#7C3AED" stroke-width="2" stroke-linecap="round"/>
-<path d="M2.5 21.5L4.5 19.5" stroke="#7C3AED" stroke-width="2" stroke-linecap="round"/>
+<path d="M12 2C12 2 16.5 3.5 18 8C19.5 12.5 17.5 16 17.5 16L15 13.5L12 16.5L10.5 15L13.5 12L11 9.5C11 9.5 7.5 11.5 3 10C-1.5 8.5 2 2 2 2" stroke="${COLORS.VIOLET_600}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M14.5 9.5C14.5 10.0523 14.0523 10.5 13.5 10.5C12.9477 10.5 12.5 10.0523 12.5 9.5C12.5 8.94772 12.9477 8.5 13.5 8.5C14.0523 8.5 14.5 8.94772 14.5 9.5Z" fill="${COLORS.VIOLET_600}"/>
+<path d="M4.5 19.5L7.5 16.5" stroke="${COLORS.VIOLET_600}" stroke-width="2" stroke-linecap="round"/>
+<path d="M2.5 21.5L4.5 19.5" stroke="${COLORS.VIOLET_600}" stroke-width="2" stroke-linecap="round"/>
 </svg>
 `;
 
 const CHECK_ICON = `
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M20 6L9 17L4 12" stroke="#059669" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M20 6L9 17L4 12" stroke="${COLORS.EMERALD_600}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
 `;
 
@@ -159,7 +159,7 @@ export const AppUpdateModal = memo(({
 const styles = StyleSheet.create({
     overlay: {
         flex: 1,
-        backgroundColor: 'rgba(15, 23, 42, 0.8)',
+        backgroundColor: COLORS.OVERLAY_SLATE_80,
         justifyContent: 'center',
         alignItems: 'center',
         paddingHorizontal: 22,
@@ -171,18 +171,18 @@ const styles = StyleSheet.create({
         padding: 26,
         alignItems: 'center',
         elevation: 16,
-        shadowColor: '#7C3AED',
+        shadowColor: COLORS.VIOLET_600,
         shadowOffset: { width: 0, height: 10 },
         shadowOpacity: 0.25,
         shadowRadius: 20,
     },
     badgeChip: {
-        backgroundColor: '#FAF5FF',
+        backgroundColor: COLORS.PURPLE_50,
         paddingHorizontal: 14,
         paddingVertical: 5,
         borderRadius: 20,
         borderWidth: 1,
-        borderColor: '#F3E8FF',
+        borderColor: COLORS.PURPLE_100,
         marginBottom: 16,
     },
     badgeText: {
@@ -195,12 +195,12 @@ const styles = StyleSheet.create({
         width: 86,
         height: 86,
         borderRadius: 43,
-        backgroundColor: '#FAF5FF',
+        backgroundColor: COLORS.PURPLE_50,
         justifyContent: 'center',
         alignItems: 'center',
         marginBottom: 18,
         borderWidth: 1.5,
-        borderColor: '#E9D5FF',
+        borderColor: COLORS.PURPLE_200,
     },
     title: {
         fontSize: 22,
@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
     },
     featuresContainer: {
         width: '100%',
-        backgroundColor: '#F9FAFB',
+        backgroundColor: COLORS.GRAY_50,
         borderRadius: 14,
         padding: 14,
         marginBottom: 22,

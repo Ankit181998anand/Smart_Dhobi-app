@@ -1,4 +1,4 @@
-import { Order } from '../types';
+import { Order, RefundHistoryResponse } from '../types';
 import apiClient from './apiClient';
 
 export interface OrderResponse {
@@ -30,8 +30,50 @@ export interface PaymentInitiateResponse {
   };
 }
 
+export interface CreateOrderPayload {
+  providerId: string;
+  services: {
+    name: string;
+    quantity: number;
+    price?: number;
+    serviceId?: string;
+    _id?: string;
+  }[];
+  pickupAddress: string;
+  deliveryAddress: string;
+  pickupTime: string;
+  deliveryTime: string;
+  amount: number;
+  paymentMethod: 'online' | 'cod' | string;
+  deliveryNotes?: string;
+  pickupLocation?: {
+    type: 'Point' | string;
+    coordinates: number[];
+  };
+  deliveryLocation?: {
+    type: 'Point' | string;
+    coordinates: number[];
+  };
+  userId?: string;
+  customerId?: string;
+  dhobiId?: string;
+  items?: any[];
+  pickupDate?: string;
+  pickupSlot?: string;
+  deliveryDate?: string;
+  deliverySlot?: string;
+  totalAmount?: number;
+  totalPrice?: number;
+  subtotal?: number;
+  paymentType?: string;
+  isPartialPayment?: boolean;
+  status?: string;
+  paymentStatus?: string;
+  [key: string]: any;
+}
+
 export const orderService = {
-  create: async (payload: any): Promise<OrderResponse> => {
+  create: async (payload: CreateOrderPayload | any): Promise<OrderResponse> => {
     const response = await apiClient.post('/orders/create', payload);
     return response.data;
   },
@@ -73,8 +115,42 @@ export const orderService = {
     return response.data;
   },
 
+  startWashing: async (id: string): Promise<OrderResponse> => {
+    const response = await apiClient.post(`/orders/${id}/start-washing`);
+    return response.data;
+  },
+
+  cancelOrder: async (id: string, reason?: string): Promise<OrderResponse> => {
+    const response = await apiClient.post(`/orders/${id}/cancel`, reason ? { reason } : {});
+    return response.data;
+  },
+
+  searchOrders: async (params?: {
+    search?: string;
+    status?: string;
+    page?: number;
+    limit?: number;
+    sortBy?: string;
+    sortOrder?: string;
+    customerId?: string;
+    dhobiId?: string;
+    riderId?: string;
+    startDate?: string;
+    endDate?: string;
+  }): Promise<OrderListResponse> => {
+    console.log('[ORDER SERVICE] searchOrders API called with params:', JSON.stringify(params, null, 2));
+    const response = await apiClient.get('/orders/search', { params });
+    console.log('[ORDER SERVICE] searchOrders API response success:', response.data?.success);
+    return response.data;
+  },
+
   acceptOrder: async (id: string): Promise<OrderResponse> => {
     const response = await apiClient.post(`/orders/${id}/accept`);
+    return response.data;
+  },
+
+  rejectOrder: async (id: string, reason?: string): Promise<OrderResponse> => {
+    const response = await apiClient.post(`/orders/${id}/reject`, reason ? { reason } : {});
     return response.data;
   },
 
@@ -105,6 +181,34 @@ export const orderService = {
 
   getTimeline: async (orderId: string): Promise<{ success: boolean; data: any[] }> => {
     const response = await apiClient.get(`/orders/${orderId}/timeline`);
+    return response.data;
+  },
+
+  reviewCancellationRequest: async (
+    id: string,
+    payload: { decision: 'approved' | 'rejected'; remarks?: string }
+  ): Promise<any> => {
+    const response = await apiClient.patch(`/orders/${id}/cancellation-request`, payload);
+    return response.data;
+  },
+
+  requestRefund: async (orderId: string, reason: string): Promise<any> => {
+    const response = await apiClient.post(`/orders/${orderId}/refund-request`, { reason });
+    return response.data;
+  },
+
+  getRefundRequest: async (orderId: string): Promise<any> => {
+    const response = await apiClient.get(`/orders/${orderId}/refund-request`);
+    return response.data;
+  },
+
+  getRefundHistory: async (params?: { page?: number; limit?: number }): Promise<RefundHistoryResponse> => {
+    const response = await apiClient.get('/orders/refund-history', {
+      params: {
+        page: params?.page || 1,
+        limit: params?.limit || 20,
+      },
+    });
     return response.data;
   },
 };

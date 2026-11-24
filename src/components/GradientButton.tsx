@@ -9,7 +9,7 @@ import {
   ImageStyle,
   ActivityIndicator,
 } from 'react-native';
-import { FONT_FAMILY_REGULAR } from '../utils/constant';
+import COLORS, { FONT_FAMILY_REGULAR } from '../utils/constant';
 import { SvgXml } from 'react-native-svg';
 
 type ButtonType = 'filled' | 'outlined';
@@ -26,6 +26,7 @@ interface GradientButtonProps {
   iconColor?: string;
   rightIconColor?: string;
   loading?: boolean;
+  loadingTitle?: string;
   disabled?: boolean;
   gradientColors?: string[];
 }
@@ -40,21 +41,29 @@ const GradientButton: React.FC<GradientButtonProps> = ({
   textStyle,
   iconStyle,
   loading = false,
+  loadingTitle,
   disabled = false,
   gradientColors,
 }) => {
+  const displayTitle = loading ? (loadingTitle || title) : title;
 
-  const content = loading ? (
-    <ActivityIndicator size="small" color={type === 'outlined' ? '#6D28D9' : '#fff'} />
-  ) : (
+  const content = (
     <View style={styles.content}>
-      {icon && (
-        <SvgXml
-          xml={icon}
-          width={20}
-          height={20}
-          style={[styles.icon, iconStyle]}
+      {loading ? (
+        <ActivityIndicator
+          size="small"
+          color={type === 'outlined' ? COLORS.VIOLET_700 : COLORS.WHITE}
+          style={styles.loadingSpinner}
         />
+      ) : (
+        icon && (
+          <SvgXml
+            xml={icon}
+            width={20}
+            height={20}
+            style={[styles.icon, iconStyle]}
+          />
+        )
       )}
       <Text
         style={[
@@ -63,9 +72,9 @@ const GradientButton: React.FC<GradientButtonProps> = ({
           textStyle,
         ]}
       >
-        {title}
+        {displayTitle}
       </Text>
-      {rightIcon && (
+      {!loading && rightIcon && (
         <SvgXml
           xml={rightIcon}
           width={18}
@@ -80,7 +89,7 @@ const GradientButton: React.FC<GradientButtonProps> = ({
     return (
       <TouchableOpacity
         onPress={!loading && !disabled ? onPress : undefined}
-        style={[styles.outlinedButton, containerStyle, disabled && styles.disabledBtn]}
+        style={[styles.outlinedButton, containerStyle, (disabled || loading) && styles.disabledBtn]}
         activeOpacity={0.8}
         disabled={loading || disabled}
       >
@@ -94,9 +103,9 @@ const GradientButton: React.FC<GradientButtonProps> = ({
       onPress={!loading && !disabled ? onPress : undefined}
       style={[
         styles.filledButton,
-        { backgroundColor: disabled ? '#94A3B8' : (gradientColors ? gradientColors[0] : '#4F46E5') },
+        { backgroundColor: (disabled || loading) ? COLORS.SLATE_400 : (gradientColors ? gradientColors[0] : COLORS.INDIGO_600) },
         containerStyle,
-        disabled && styles.disabledBtn
+        (disabled || loading) && styles.disabledBtn,
       ]}
       activeOpacity={0.8}
       disabled={loading || disabled}
@@ -104,16 +113,16 @@ const GradientButton: React.FC<GradientButtonProps> = ({
       {content}
     </TouchableOpacity>
   );
-}
+};
 
 export default GradientButton;
 
 const styles = StyleSheet.create({
   filledButton: {
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 22,
-    borderRadius: 8,
-    backgroundColor: '#4F46E5',
+    borderRadius: 10,
+    backgroundColor: COLORS.INDIGO_600,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -122,18 +131,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
+    borderColor: COLORS.BORDER_LIGHT,
+    backgroundColor: COLORS.SCREEN_BG,
     alignItems: 'center',
     justifyContent: 'center',
   },
   disabledBtn: {
-    opacity: 0.6,
+    opacity: 0.7,
   },
   content: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  loadingSpinner: {
+    marginRight: 8,
   },
   text: {
     fontSize: 15,
@@ -141,10 +153,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   filledText: {
-    color: '#fff',
+    color: COLORS.WHITE,
   },
   outlinedText: {
-    color: '#6D28D9',
+    color: COLORS.VIOLET_700,
   },
   icon: {
     width: 20,
@@ -157,3 +169,4 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
 });
+

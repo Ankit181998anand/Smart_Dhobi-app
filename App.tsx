@@ -3,10 +3,17 @@ import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AppNavigator from './src/navigations/AppNavigator';
-import FlashMessage from 'react-native-flash-message';
+import { AppToast } from './src/components/AppToast';
 import store, { persistor } from './src/redux/store';
 import AppUpdateModal from './src/components/AppUpdateModal';
 import { setupFCMListeners, getAndRegisterFCMToken } from './src/services/fcmService';
+
+if (!__DEV__) {
+  console.log = () => {};
+  console.info = () => {};
+  console.warn = () => {};
+  console.debug = () => {};
+}
 
 const App = () => {
   console.log('Rendering App component');
@@ -32,11 +39,7 @@ const App = () => {
         <SafeAreaProvider>
           <AppNavigator />
           <AppUpdateModal />
-          <FlashMessage
-            position="top"
-            floating={true}
-            statusBarHeight={30}
-          />
+          <AppToast />
         </SafeAreaProvider>
       </PersistGate>
     </Provider>

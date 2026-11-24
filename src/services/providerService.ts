@@ -11,6 +11,9 @@ export interface ProviderProfileResponse extends Partial<Provider> {
 
 export interface ProviderListResponse {
   success?: boolean;
+  total?: number;
+  page?: number;
+  pages?: number;
   data: Provider[];
   providers?: Provider[];
   pagination?: any;
@@ -30,6 +33,13 @@ export const providerService = {
   verifyRegister: async (payload: any): Promise<any> => {
     console.log('[PROVIDER VERIFY REGISTER PAYLOAD]', JSON.stringify(payload, null, 2));
     const response = await apiClient.post('/providers/register/verify', payload);
+    return response.data;
+  },
+
+  getNearby: async (params: { lat: number; long: number; city?: string; range?: number }): Promise<any> => {
+    console.log('[PROVIDER SERVICE] getNearby API called with params:', JSON.stringify(params, null, 2));
+    const response = await apiClient.get('/providers/nearby', { params });
+    console.log('[PROVIDER SERVICE] getNearby API response success:', response.data?.success);
     return response.data;
   },
 

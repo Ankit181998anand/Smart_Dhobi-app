@@ -2,26 +2,25 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
     View,
     Text,
-    StyleSheet,
     FlatList,
     TouchableOpacity,
     SafeAreaView,
     ActivityIndicator,
     RefreshControl,
-    Alert,
     StatusBar,
     Platform,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../navigations/types';
-import COLORS, { FONT_FAMILY_EXTRABOLD, FONT_FAMILY_MEDIUM, FONT_FAMILY_SEMIBOLD } from '../../../utils/constant';
+import COLORS, {} from '../../../utils/constant';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { notificationService, NotificationItem } from '../../../services/notificationService';
 import { SvgXml } from 'react-native-svg';
 import { SVG_ICON } from '../../../assets/Svg/svgIcon';
 import Header from '../../../components/Header';
-import { showMessage } from 'react-native-flash-message';
+import { showToastError, showToastSuccess } from '../../../utils/toast';
+import styles from './styles';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -88,13 +87,9 @@ const NotificationScreen = () => {
         try {
             await notificationService.markAllAsRead();
             setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
-            showMessage({
-                message: "All Marked as Read",
-                type: "success",
-                duration: 2000,
-            });
+            showToastSuccess("Marked Read", "All notifications marked as read");
         } catch (error) {
-            Alert.alert("Error", "Failed to mark notifications as read.");
+            showToastError("Error", "Failed to mark notifications as read.");
         }
     }, []);
 
@@ -272,144 +267,4 @@ const NotificationScreen = () => {
     );
 };
 
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: COLORS.GRAY_50,
-    },
-    headerRightActions: {
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    markAllBtn: {
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        marginRight: 8,
-        borderRadius: 12,
-        backgroundColor: '#F3E8FF',
-    },
-    markAllText: {
-        fontSize: 12,
-        fontFamily: FONT_FAMILY_SEMIBOLD,
-        color: COLORS.PURPLE_600,
-    },
-    clearAllBtn: {
-        padding: 4,
-    },
-    loadingBox: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    listContent: {
-        padding: 16,
-        paddingBottom: 40,
-    },
-    card: {
-        backgroundColor: COLORS.WHITE,
-        borderRadius: 16,
-        padding: 14,
-        marginBottom: 10,
-        flexDirection: 'row',
-        alignItems: 'center',
-        borderWidth: 1,
-        borderColor: COLORS.GRAY_200,
-    },
-    unreadCard: {
-        backgroundColor: '#FAF5FF',
-        borderColor: '#E9D5FF',
-    },
-    iconContainer: {
-        position: 'relative',
-        marginRight: 12,
-    },
-    iconCircle: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    unreadIconCircle: {
-        backgroundColor: COLORS.PURPLE_600,
-    },
-    readIconCircle: {
-        backgroundColor: COLORS.GRAY_100,
-    },
-    unreadDot: {
-        position: 'absolute',
-        top: 0,
-        right: 0,
-        width: 10,
-        height: 10,
-        borderRadius: 5,
-        backgroundColor: COLORS.PURPLE_600,
-        borderWidth: 1.5,
-        borderColor: COLORS.WHITE,
-    },
-    contentContainer: {
-        flex: 1,
-        marginRight: 8,
-    },
-    cardHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 4,
-    },
-    itemTitle: {
-        fontSize: 14,
-        fontFamily: FONT_FAMILY_SEMIBOLD,
-        color: COLORS.GRAY_700,
-        flex: 1,
-        marginRight: 6,
-    },
-    unreadTitle: {
-        fontFamily: FONT_FAMILY_EXTRABOLD,
-        color: COLORS.BLACK,
-    },
-    timeText: {
-        fontSize: 11,
-        fontFamily: FONT_FAMILY_MEDIUM,
-        color: COLORS.GRAY_400,
-    },
-    itemMessage: {
-        fontSize: 13,
-        fontFamily: FONT_FAMILY_MEDIUM,
-        color: COLORS.GRAY_600,
-        lineHeight: 18,
-    },
-    deleteBtn: {
-        padding: 6,
-    },
-    emptyContainer: {
-        marginTop: 100,
-        alignItems: 'center',
-        paddingHorizontal: 30,
-    },
-    emptyIconCircle: {
-        width: 80,
-        height: 80,
-        borderRadius: 40,
-        backgroundColor: '#F3E8FF',
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 16,
-    },
-    emptyTitle: {
-        fontSize: 18,
-        fontFamily: FONT_FAMILY_EXTRABOLD,
-        color: COLORS.BLACK,
-        marginBottom: 8,
-    },
-    emptySubtitle: {
-        fontSize: 13,
-        fontFamily: FONT_FAMILY_MEDIUM,
-        color: COLORS.GRAY_500,
-        textAlign: 'center',
-        lineHeight: 18,
-    },
-});
-
 export default NotificationScreen;
-

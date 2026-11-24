@@ -1,0 +1,177 @@
+import { StyleSheet } from 'react-native';
+import COLORS, { FONT_FAMILY_EXTRABOLD, FONT_FAMILY_MEDIUM, FONT_FAMILY_SEMIBOLD } from '../../../../utils/constant';
+
+export const styles = StyleSheet.create({
+    container: {
+        flex: 1,
+        backgroundColor: COLORS.WHITE,
+    },
+    scrollView: {
+        flex: 1,
+    },
+    headerWrapper: {
+        width: '100%',
+        alignItems: 'center',
+    },
+    headerBackground: {
+        width: '100%',
+        height: 185,
+        alignItems: 'center',
+        borderBottomLeftRadius: 450,
+        borderBottomRightRadius: 10,
+    },
+    headerTitle: {
+        fontSize: 22,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
+        color: COLORS.WHITE,
+    },
+    avatarContainer: {
+        marginTop: -70,
+        padding: 5,
+        backgroundColor: COLORS.WHITE,
+        borderRadius: 55,
+        elevation: 10,
+        shadowColor: COLORS.BLACK,
+        shadowOffset: { width: 0, height: 5 },
+        shadowOpacity: 0.18,
+        shadowRadius: 10,
+    },
+    avatarLarge: {
+        width: 76,
+        height: 76,
+        borderRadius: 38,
+        backgroundColor: COLORS.PURPLE_50,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    avatarTextLarge: {
+        fontSize: 36,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
+        color: COLORS.PURPLE_600,
+        includeFontPadding: false,
+    },
+    userInfoSection: {
+        alignItems: 'center',
+        marginTop: 14,
+        marginBottom: 16,
+    },
+    userName: {
+        fontSize: 22,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
+        color: COLORS.BLACK,
+    },
+    userEmail: {
+        fontSize: 15,
+        fontFamily: FONT_FAMILY_MEDIUM,
+        color: COLORS.GRAY_500,
+        marginTop: 4,
+    },
+    badgeRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        marginTop: 10,
+    },
+    roleBadgeGradient: {
+        paddingHorizontal: 18,
+        paddingVertical: 5,
+        borderRadius: 20,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    roleBadge: {
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+        borderRadius: 12,
+        backgroundColor: COLORS.INDIGO_50,
+        borderWidth: 1,
+        borderColor: COLORS.INDIGO_200,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    roleText: {
+        color: COLORS.WHITE,
+        fontSize: 12,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
+        letterSpacing: 0.5,
+    },
+    approvalBadge: {
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+        borderRadius: 12,
+        borderWidth: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    approvalBadgeText: {
+        fontSize: 11,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
+        letterSpacing: 0.5,
+    },
+    menuSection: {
+        paddingHorizontal: 20,
+        marginTop: 16,
+    },
+    sectionTitle: {
+        fontSize: 14,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
+        color: COLORS.GRAY_400,
+        marginBottom: 8,
+        marginLeft: 2,
+    },
+    profileItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: COLORS.GRAY_50,
+    },
+    itemLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    iconBox: {
+        width: 25,
+        height: 25,
+        borderRadius: 12,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginRight: 14,
+    },
+    itemTitle: {
+        fontSize: 15,
+        fontFamily: FONT_FAMILY_SEMIBOLD,
+    },
+    logoutContainer: {
+        paddingHorizontal: 20,
+        backgroundColor: COLORS.WHITE,
+        paddingTop: 6,
+        paddingBottom: 4,
+    },
+    logoutBtn: {
+        borderRadius: 14,
+        overflow: 'hidden',
+        elevation: 4,
+        shadowColor: COLORS.PINK_600,
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.25,
+        shadowRadius: 6,
+    },
+    logoutGradient: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 14,
+        borderRadius: 14,
+    },
+    logoutBtnText: {
+        color: COLORS.WHITE,
+        fontSize: 16,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
+        marginLeft: 8,
+    },
+});
+
+export default styles;

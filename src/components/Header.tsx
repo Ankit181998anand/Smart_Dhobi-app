@@ -33,7 +33,7 @@ const Header: React.FC<HeaderProps> = ({
   isGradientText = false,
   rightSection,
 }) => {
-  const gradientColors = ['#8B5CF6', '#EC4899'];
+  const gradientColors = [COLORS.PURPLE_500, COLORS.PINK_500];
 
   const renderIcon = (source: any, onPress?: () => void) => {
     if (!source) return null;
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     resizeMode: 'contain',
-    tintColor: '#8B5CF6'
+    tintColor: COLORS.PURPLE_500,
   },
   placeholder: {
     width: 40,

@@ -20,7 +20,7 @@ import GradientButton from '../../../components/GradientButton';
 import InputField from '../../../components/InputField';
 import COLORS from '../../../utils/constant';
 import { SVG_ICON } from '../../../assets/Svg/svgIcon';
-import styles from '../register/styles';
+import styles from './styles';
 
 import { useDispatch } from 'react-redux';
 import { loginSuccess } from '../../../redux/slices/authSlice';
@@ -177,7 +177,7 @@ const VerifyOTPScreen = ({ navigation, route }: VerifyOTPScreenProps) => {
 
     return (
         <SafeAreaView style={styles.container}>
-            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: '#f6f0fc' }} />
+            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: COLORS.HEADER_BG }} />
             <View style={styles.rightSection}>
                 <Header
                     title="Verify OTP"

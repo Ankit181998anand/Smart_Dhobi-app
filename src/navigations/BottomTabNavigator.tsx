@@ -1,11 +1,11 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import DashBoardScreen from '../screens/core/dashboard/dashboardScreen';
+import { DashBoardScreen } from '../screens/core/dashboard';
 import { MainTabParamList, RootStackParamList } from './types';
 import COLORS, { FONT_FAMILY_SEMIBOLD } from '../utils/constant';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import OrdersScreen from '../screens/core/orders/ordersScreen';
-import ProfileScreen from '../screens/core/profile/profileScreen';
+import { OrdersScreen } from '../screens/core/orders';
+import { ProfileScreen } from '../screens/core/profile';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { SVG_ICON } from '../assets/Svg/svgIcon';
 import { SvgXml } from 'react-native-svg';
@@ -30,7 +30,7 @@ const BottomTabNavigator = ({ route }: BottomTabNavigatorProps) => {
         tabBarStyle: {
           backgroundColor: COLORS.WHITE,
           borderTopWidth: 1,
-          borderTopColor: '#FAF9F6',
+          borderTopColor: COLORS.CREAM_50,
           borderLeftColor: COLORS.WHITE,
           paddingBottom: insets.bottom + 5,
           height: 65 + insets.bottom,
@@ -40,7 +40,7 @@ const BottomTabNavigator = ({ route }: BottomTabNavigatorProps) => {
           shadowOpacity: 0.1,
           shadowRadius: 10,
         },
-        tabBarActiveTintColor: '#8B5CF6',
+        tabBarActiveTintColor: COLORS.VIOLET_500,
         tabBarInactiveTintColor: COLORS.GRAY_400,
         tabBarIcon: ({ color }) => {
           let iconXml;

@@ -5,7 +5,6 @@ import {
     KeyboardAvoidingView,
     Platform,
     ScrollView,
-    Alert,
 } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../navigations/types';
@@ -16,8 +15,9 @@ import GradientButton from '../../../components/GradientButton';
 import InputField from '../../../components/InputField';
 import COLORS from '../../../utils/constant';
 import { SVG_ICON } from '../../../assets/Svg/svgIcon';
-import styles from '../register/styles';
+import styles from './styles';
 import { passwordRegex } from '../../../utils/validationSchema';
+import { showToastError, showToastSuccess, showValidationToast } from '../../../utils/toast';
 
 type ResetPasswordScreenProps = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'ResetPassword'>;
@@ -30,16 +30,30 @@ const ResetPasswordScreen = ({ navigation, route }: ResetPasswordScreenProps) =>
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [passError, setPassError] = useState('');
+    const [confirmError, setConfirmError] = useState('');
 
     const handleReset = async () => {
+        let hasErr = false;
         if (!newPassword || !passwordRegex.test(newPassword)) {
-            Alert.alert('Error', 'Password must contain at least 8 characters, one uppercase, one lowercase, one number and one special character');
-            return;
+            const err = 'Password must contain at least 8 characters, one uppercase, one lowercase, one number and one special character';
+            setPassError(err);
+            showValidationToast('Weak Password', err);
+            hasErr = true;
+        } else {
+            setPassError('');
         }
+
         if (newPassword !== confirmPassword) {
-            Alert.alert('Error', 'Passwords do not match');
-            return;
+            const err = 'Passwords do not match';
+            setConfirmError(err);
+            showValidationToast('Password Mismatch', err);
+            hasErr = true;
+        } else {
+            setConfirmError('');
         }
+
+        if (hasErr) return;
 
         try {
             setIsLoading(true);
@@ -51,31 +65,30 @@ const ResetPasswordScreen = ({ navigation, route }: ResetPasswordScreenProps) =>
             });
             setIsLoading(false);
             
-            Alert.alert('Success', response.message || 'Password reset successful', [
-                {
-                    text: 'OK',
-                    onPress: () => navigation.navigate('Login')
-                }
-            ]);
+            showToastSuccess('Password Reset', response.message || 'Password reset successful. Please sign in with your new password.');
+            navigation.navigate('Login');
         } catch (error: any) {
             setIsLoading(false);
-            Alert.alert('Error', error.response?.data?.message || 'Failed to reset password');
+            showToastError('Reset Failed', error.response?.data?.message || 'Failed to reset password');
         }
     };
 
     return (
         <SafeAreaView style={styles.container}>
-            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: '#f6f0fc' }} />
+            <View style={{ height: Platform.OS === 'android' ? insets.top : 0, backgroundColor: COLORS.HEADER_BG }} />
             <View style={styles.rightSection}>
                 <Header
                     title="Reset Password"
                     subtitle="Create a new secure password"
                     textStyle={{ textAlign: 'center' }}
+                    isLeftIcon
+                    leftIconSource={SVG_ICON.arrow_back(COLORS.BLACK)}
+                    onLeftPress={() => navigation.goBack()}
                 />
 
                 <KeyboardAvoidingView
                     style={{ flex: 1 }}
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                 >
                     <ScrollView
                         style={{ flex: 1 }}
@@ -87,9 +100,14 @@ const ResetPasswordScreen = ({ navigation, route }: ResetPasswordScreenProps) =>
                                 placeholder="••••••••"
                                 isPassword
                                 value={newPassword}
-                                onChangeText={(text) => setNewPassword(text.replace(/\s+/g, ''))}
+                                onChangeText={(text) => {
+                                    setNewPassword(text.replace(/\s+/g, ''));
+                                    if (passError) setPassError('');
+                                }}
                                 maxLength={32}
                                 iconSource={SVG_ICON.lock_Icon(COLORS.DarkGray)}
+                                error={passError}
+                                touched={!!passError}
                             />
 
                             <InputField
@@ -97,15 +115,21 @@ const ResetPasswordScreen = ({ navigation, route }: ResetPasswordScreenProps) =>
                                 placeholder="••••••••"
                                 isPassword
                                 value={confirmPassword}
-                                onChangeText={(text) => setConfirmPassword(text.replace(/\s+/g, ''))}
+                                onChangeText={(text) => {
+                                    setConfirmPassword(text.replace(/\s+/g, ''));
+                                    if (confirmError) setConfirmError('');
+                                }}
                                 maxLength={32}
                                 iconSource={SVG_ICON.lock_Icon(COLORS.DarkGray)}
+                                error={confirmError}
+                                touched={!!confirmError}
                             />
 
                             <View style={{ height: 40 }} />
 
                             <GradientButton
                                 title="Reset Password"
+                                loadingTitle="Updating Password..."
                                 onPress={handleReset}
                                 type="filled"
                                 loading={isLoading}
@@ -120,3 +144,4 @@ const ResetPasswordScreen = ({ navigation, route }: ResetPasswordScreenProps) =>
 };
 
 export default ResetPasswordScreen;
+

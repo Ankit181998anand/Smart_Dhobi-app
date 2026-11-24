@@ -16,7 +16,7 @@ const LocationSearchBar: React.FC<Props> = ({ value, onFindPress, loading }) => 
         <View style={styles.container}>
             <TouchableOpacity onPress={onFindPress} disabled={loading}>
                 <SvgXml
-                    xml={SVG_ICON.Location_Icon("#A855F7")}
+                    xml={SVG_ICON.Location_Icon(COLORS.PURPLE_500)}
                     width={20}
                     height={20}
                     style={{ marginRight: 10 }}
@@ -35,7 +35,7 @@ const LocationSearchBar: React.FC<Props> = ({ value, onFindPress, loading }) => 
                 ) : (
                     <TextInput
                         placeholder="Enter your location"
-                        placeholderTextColor="#9ca3af"
+                        placeholderTextColor={COLORS.GRAY_400}
                         style={styles.input}
                         editable={false}
                     />
@@ -47,13 +47,13 @@ const LocationSearchBar: React.FC<Props> = ({ value, onFindPress, loading }) => 
                 disabled={loading}
             >
                 <LinearGradient
-                    colors={['#8B5CF6', '#EC4899']}
+                    colors={[COLORS.VIOLET_500, COLORS.PINK_500]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
                     style={styles.button}
                 >
                     {loading ? (
-                        <ActivityIndicator size="small" color="#fff" />
+                        <ActivityIndicator size="small" color={COLORS.WHITE} />
                     ) : (
                         <>
                             <Image
@@ -74,12 +74,12 @@ export default LocationSearchBar;
 const styles = StyleSheet.create({
     container: {
         flexDirection: 'row',
-        backgroundColor: '#fff',
+        backgroundColor: COLORS.WHITE,
         borderRadius: 50,
         paddingHorizontal: 13,
         paddingVertical: 8,
         alignItems: 'center',
-        shadowColor: '#a855f7',
+        shadowColor: COLORS.PURPLE_500,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.15,
         shadowRadius: 10,
@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
         width: 20,
         height: 20,
         marginRight: 10,
-        tintColor: '#A855F7'
+        tintColor: COLORS.PURPLE_500,
     },
     searchIcon: {
         width: 20,
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     input: {
         flex: 1,
         fontSize: 14,
-        color: '#111827',
+        color: COLORS.GRAY_900,
     },
     buttonWrapper: {
         borderRadius: 50,
@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
         borderRadius: 50,
     },
     buttonText: {
-        color: '#fff',
+        color: COLORS.WHITE,
         fontSize: 12,
         fontFamily: FONT_FAMILY_SEMIBOLD
     },
@@ -125,6 +125,6 @@ const styles = StyleSheet.create({
     addressText: {
         fontSize: 12,
         fontFamily: FONT_FAMILY_SEMIBOLD,
-        color: "#111827",
+        color: COLORS.GRAY_900,
     },
 });

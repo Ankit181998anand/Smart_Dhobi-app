@@ -43,14 +43,14 @@ export default FeatureCard;
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FAFAFF',
+    backgroundColor: COLORS.BG_PURPLE_LIGHT,
     borderRadius: 14,
     paddingVertical: 20,
     paddingHorizontal: 30,
     alignItems: 'center',
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#E0E0F0',
+    borderColor: COLORS.BORDER_FAFAFF,
   },
   stepBadge: {
     position: 'absolute',
@@ -61,14 +61,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: COLORS.WHITE,
     borderWidth: 2,
-    borderColor: '#E9D5FF',
+    borderColor: COLORS.PURPLE_200,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepText: {
     fontSize: 12,
     fontFamily: FONT_FAMILY_EXTRABOLD,
-    color: '#9333EA',
+    color: COLORS.PURPLE_600,
   },
   iconWrapper: {
     width: 40,
@@ -86,13 +86,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 15,
     fontFamily: FONT_FAMILY_SEMIBOLD,
-    color: '#111827',
+    color: COLORS.GRAY_900,
     textAlign: 'center',
   },
   subtitle: {
     fontSize: 13,
     fontFamily: FONT_FAMILY_MEDIUM,
-    color: '#4B5563',
+    color: COLORS.GRAY_600,
     textAlign: 'center',
     marginTop: 4,
   },

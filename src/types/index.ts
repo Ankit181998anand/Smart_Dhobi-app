@@ -66,16 +66,29 @@ export interface Order {
   services: {
     name: string;
     quantity: number;
-    price: number;
+    price?: number;
+    unitPrice?: number;
+    dhobiPrice?: number;
+    totalDhobiPrice?: number;
+    customerPrice?: number;
+    totalCustomerPrice?: number;
+    totalPrice?: number;
+    dealerPrice?: number;
+    category?: string;
     _id?: string;
   }[];
-  amount: number | string;
+  amount?: number | string;
+  customerAmount?: number | string;
+  dhobiAmount?: number | string;
+  totalAmount?: number | string;
+  totalPrice?: number | string;
   status: string;
   paymentStatus: string;
   pickupAddress: string;
   deliveryAddress: string;
   pickupTime: string;
   deliveryTime: string;
+  deliveryNotes?: string;
   pickupLocation?: {
     type: 'Point' | string;
     coordinates: number[];
@@ -93,6 +106,78 @@ export interface Order {
     pickup?: string[];
     delivery?: string[];
   };
+  locations?: {
+    customer?: { address: string; latitude: number; longitude: number };
+    dhobi?: { address: string; latitude: number; longitude: number };
+  };
+  route?: {
+    pickup?: { from: string; to: string };
+    delivery?: { from: string; to: string };
+  };
+  cancelledBy?: 'customer' | 'dhobi' | 'admin' | string;
+  cancellationRequest?: {
+    status: 'pending' | 'approved' | 'rejected' | string;
+    reason?: string;
+    requestedAt?: string;
+    requestedBy?: string;
+    reviewedAt?: string;
+    reviewRemarks?: string;
+  };
+  paymentMethod?: 'online' | 'cod' | 'cash' | string;
+  cashCollection?: {
+    amount: number;
+    status: 'pending' | 'cash_collected' | 'completed' | string;
+    collectedAt?: string | null;
+  };
+  cashCollectedAt?: string;
+  cashCollectedBy?: string;
+  refundStatus?: 'requested' | 'processing' | 'completed' | 'rejected' | 'failed' | string;
+  refundRequest?: RefundItem;
+}
+
+export interface RefundItem {
+  _id: string;
+  orderId: {
+    _id: string;
+    orderId: string;
+    status: string;
+    paymentStatus: string;
+    refundStatus?: string;
+  } | string;
+  requestedAmount: number;
+  refundedAmount?: number;
+  refundAmount?: number;
+  status: 'requested' | 'processing' | 'completed' | 'rejected' | 'failed' | string;
+  refundStatus?: string;
+  reason?: string;
+  remarks?: string;
+  requestedAt?: string;
+  reviewedAt?: string;
+  reviewRemarks?: string;
+  razorpayRefundId?: string;
+}
+
+export interface RefundHistoryResponse {
+  success: boolean;
+  message?: string;
+  data: RefundItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasNextPage: boolean;
+    hasPrevPage: boolean;
+  };
+}
+
+export interface CancellationRequest {
+  status: 'pending' | 'approved' | 'rejected' | string;
+  reason?: string;
+  requestedAt?: string;
+  requestedBy?: string;
+  reviewedAt?: string;
+  reviewRemarks?: string;
 }
 
 export interface Analytics {
@@ -208,6 +293,11 @@ export interface RiderTask {
   deliveryTime?: string;
   orderStatus: string;
   itemCount: number;
+  deliveryNotes?: string;
+  deliveredAt?: string;
+  droppedAt?: string;
+  completedAt?: string;
+  updatedAt?: string;
 }
 
 export interface RiderAnalytics {
@@ -220,5 +310,3 @@ export interface RiderAnalytics {
   rating: number;
   deliveriesCompleted: number;
 }
-
-

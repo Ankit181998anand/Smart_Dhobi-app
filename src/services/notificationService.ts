@@ -69,13 +69,25 @@ export const notificationService = {
         return response.data;
     },
 
-    registerFcmToken: async (fcmToken: string): Promise<{ success: boolean; message: string; data?: any }> => {
-        const response = await apiClient.patch('/users/fcm-token', { fcmToken });
+    registerFcmToken: async (fcmToken: string, customToken?: string): Promise<{ success: boolean; message: string; data?: any }> => {
+        const config: any = {};
+        if (customToken) {
+            config.headers = {
+                Authorization: `Bearer ${customToken}`,
+            };
+        }
+        const response = await apiClient.patch('/users/fcm-token', { fcmToken }, config);
         return response.data;
     },
 
-    clearFcmToken: async (): Promise<{ success: boolean; message: string; data?: any }> => {
-        const response = await apiClient.patch('/users/fcm-token', { fcmToken: null });
+    clearFcmToken: async (customToken?: string): Promise<{ success: boolean; message: string; data?: any }> => {
+        const config: any = {};
+        if (customToken) {
+            config.headers = {
+                Authorization: `Bearer ${customToken}`,
+            };
+        }
+        const response = await apiClient.patch('/users/fcm-token', { fcmToken: null }, config);
         return response.data;
     },
 };

@@ -1,33 +1,41 @@
 
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import SplashScreen from '../screens/splashScreen/splashScreen';
-import ChooseRoleScreen from '../screens/chooseRoleScreen/chooseRoleScreen';
-import CustomerRegisterScreen from '../screens/auth/register/customerRegister';
-import LoginScreen from '../screens/auth/login/loginScreen';
-import DhobiRegistrationScreen from '../screens/auth/register/dhobiRegistrationScreen';
 import { RootStackParamList } from './types';
 import BottomTabNavigator from './BottomTabNavigator';
-import OrderDetailsScreen from '../screens/core/orders/orderDetailsScreen';
-import ProviderDetailScreen from '../screens/core/dashboard/providerDetailScreen';
-import AllVendorsScreen from '../screens/core/dashboard/allVendorsScreen';
-import CheckoutScreen from '../screens/core/orders/checkoutScreen';
-import ManageServicesScreen from '../screens/core/profile/manageServicesScreen';
-import EditProfileScreen from '../screens/core/profile/editProfileScreen';
-import AddressListScreen from '../screens/core/profile/addressListScreen';
-import ChangePasswordScreen from '../screens/core/profile/ChangePasswordScreen';
-import PrivacyPolicyScreen from '../screens/core/profile/privacyPolicyScreen';
-import TermsOfServiceScreen from '../screens/core/profile/termsOfServiceScreen';
-import ContactUsScreen from '../screens/core/profile/contactUsScreen';
-import NotificationScreen from '../screens/core/notification/notificationScreen';
 
-import VerifyOTPScreen from '../screens/auth/verifyOtp/verifyOtpScreen';
-import ForgotPasswordScreen from '../screens/auth/forgotPassword/forgotPasswordScreen';
-import ResetPasswordScreen from '../screens/auth/resetPassword/resetPasswordScreen';
+// Splash & Role
+import SplashScreen from '../screens/splashScreen';
+import ChooseRoleScreen from '../screens/chooseRoleScreen';
 
-import RiderScheduleScreen from '../screens/core/rider/riderScheduleScreen';
-import RiderDocumentsScreen from '../screens/core/rider/riderDocumentsScreen';
-import RiderOrderHistoryScreen from '../screens/core/rider/riderOrderHistoryScreen';
+// Auth Screens
+import {
+  LoginScreen,
+  CustomerRegisterScreen,
+  DhobiRegistrationScreen,
+  VerifyOTPScreen,
+  ForgotPasswordScreen,
+  ResetPasswordScreen,
+} from '../screens/auth';
+
+// Core Screens
+import { OrderDetailsScreen, CheckoutScreen, RefundHistoryScreen } from '../screens/core/orders';
+import { AllVendorsScreen, ProviderDetailScreen } from '../screens/core/dashboard';
+import {
+  ManageServicesScreen,
+  EditProfileScreen,
+  AddressListScreen,
+  ChangePasswordScreen,
+  PrivacyPolicyScreen,
+  TermsOfServiceScreen,
+  ContactUsScreen,
+} from '../screens/core/profile';
+import {
+  RiderScheduleScreen,
+  RiderDocumentsScreen,
+  RiderOrderHistoryScreen,
+} from '../screens/core/rider';
+import NotificationScreen from '../screens/core/notification';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -59,6 +67,7 @@ const StackNavigator = () => {
       <Stack.Screen name="RiderSchedule" component={RiderScheduleScreen} />
       <Stack.Screen name="RiderDocuments" component={RiderDocumentsScreen} />
       <Stack.Screen name="RiderOrderHistory" component={RiderOrderHistoryScreen} />
+      <Stack.Screen name="RefundHistory" component={RefundHistoryScreen} />
     </Stack.Navigator>
   );
 };

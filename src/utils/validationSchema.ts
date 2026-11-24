@@ -98,25 +98,27 @@ export const dhobiRegistrationSchema = (step: number) => {
 
     case 4:
       return Yup.object().shape({
-        bankDetails: Yup.object().shape({
-          accountHolderName: Yup.string()
-            .transform((value) => (typeof value === 'string' ? value.trim() : value))
-            .min(2, 'Account holder name must be at least 2 characters')
-            .max(50, 'Cannot exceed 50 characters')
-            .required('Account holder name is required'),
-          accountNumber: Yup.string()
-            .matches(/^\d{9,18}$/, 'Account number must be 9-18 digits')
-            .required('Account number is required'),
-          ifscCode: Yup.string()
-            .matches(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC Code must be valid (e.g. SBIN0001234)')
-            .required('IFSC Code is required'),
-          bankName: Yup.string()
-            .min(2, 'Bank name must be at least 2 characters')
-            .required('Bank name is required'),
-          branchName: Yup.string()
-            .matches(branchNameRegex, 'Branch name contains invalid characters')
-            .required('Branch name is required'),
-        }),
+        accountHolderName: Yup.string()
+          .transform((value) => (typeof value === 'string' ? value.trim() : value))
+          .min(2, 'Account holder name must be at least 2 characters')
+          .max(50, 'Cannot exceed 50 characters')
+          .required('Account holder name is required'),
+        bankName: Yup.string()
+          .min(2, 'Bank name must be at least 2 characters')
+          .required('Bank name is required'),
+        accountNumber: Yup.string()
+          .matches(/^\d{9,18}$/, 'Account number must be 9-18 digits')
+          .required('Account number is required'),
+        confirmAccountNumber: Yup.string()
+          .oneOf([Yup.ref('accountNumber')], 'Account numbers must match')
+          .required('Confirm account number is required'),
+        ifscCode: Yup.string()
+          .matches(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC Code must be valid (e.g. SBIN0001234)')
+          .required('IFSC Code is required'),
+        branchName: Yup.string()
+          .matches(branchNameRegex, 'Branch name contains invalid characters')
+          .required('Branch name is required'),
+        accountType: Yup.string().required('Account type is required'),
       });
 
     default:

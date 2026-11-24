@@ -37,7 +37,7 @@ const NearbyDhobiCard: React.FC<Props> = memo(({
                 </View>
 
                 <View style={styles.ratingContainer}>
-                    <SvgXml xml={SVG_ICON.Star_Icon('#D97706')} width={14} height={14} style={{ marginRight: 4 }} />
+                    <SvgXml xml={SVG_ICON.Star_Icon(COLORS.AMBER_600)} width={14} height={14} style={{ marginRight: 4 }} />
                     <Text style={styles.ratingText}>{rating || '4.8'}</Text>
                 </View>
             </View>
@@ -50,7 +50,7 @@ const NearbyDhobiCard: React.FC<Props> = memo(({
                     <Text style={styles.infoText}>{distance}</Text>
                 </View>
                 <View style={styles.infoRow}>
-                    <View style={[styles.iconCircle, { backgroundColor: '#F0FDF4' }]}>
+                    <View style={[styles.iconCircle, { backgroundColor: COLORS.GREEN_50 }]}>
                         <SvgXml xml={SVG_ICON.clock_Icon(COLORS.GREEN_600)} width={12} height={12} />
                     </View>
                     <Text style={styles.infoText}>{duration}</Text>
@@ -60,7 +60,7 @@ const NearbyDhobiCard: React.FC<Props> = memo(({
             <View style={[styles.row, { marginTop: 16 }]}>
                 <TouchableOpacity onPress={onBookNow} activeOpacity={0.85} style={styles.bookBtnWrapper}>
                     <LinearGradient
-                        colors={['#4F46E5', '#7C3AED']}
+                        colors={[COLORS.PRIMARY, COLORS.VIOLET_600]}
                         start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
                         style={styles.bookBtn}
                     >
@@ -70,7 +70,7 @@ const NearbyDhobiCard: React.FC<Props> = memo(({
                 </TouchableOpacity>
 
                 <TouchableOpacity onPress={onCall} activeOpacity={0.7} style={styles.callBtn}>
-                    <SvgXml xml={SVG_ICON.Call_Icon('#4F46E5')} width={18} height={18} />
+                    <SvgXml xml={SVG_ICON.Call_Icon(COLORS.PRIMARY)} width={18} height={18} />
                 </TouchableOpacity>
             </View>
         </View>
@@ -85,10 +85,10 @@ const styles = StyleSheet.create({
         borderRadius: 20,
         padding: 16,
         borderWidth: 1,
-        borderColor: '#E2E8F0',
+        borderColor: COLORS.BORDER_LIGHT,
         marginBottom: 14,
         width: '100%',
-        shadowColor: '#0F172A',
+        shadowColor: COLORS.SLATE_900,
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.06,
         shadowRadius: 12,
@@ -105,22 +105,22 @@ const styles = StyleSheet.create({
     },
     title: {
         fontSize: 16,
-        color: '#0F172A',
+        color: COLORS.SLATE_900,
         fontFamily: FONT_FAMILY_EXTRABOLD,
     },
     ratingContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#FEF3C7',
+        backgroundColor: COLORS.AMBER_100,
         borderRadius: 20,
         paddingHorizontal: 8,
         paddingVertical: 3,
         borderWidth: 1,
-        borderColor: '#FDE68A',
+        borderColor: COLORS.AMBER_200,
     },
     ratingText: {
         fontSize: 12,
-        color: '#B45309',
+        color: COLORS.AMBER_700,
         fontFamily: FONT_FAMILY_EXTRABOLD,
     },
     infoRow: {
@@ -131,14 +131,14 @@ const styles = StyleSheet.create({
         width: 24,
         height: 24,
         borderRadius: 8,
-        backgroundColor: '#F5F3FF',
+        backgroundColor: COLORS.VIOLET_50,
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: 6,
     },
     infoText: {
         fontSize: 12,
-        color: '#334155',
+        color: COLORS.SLATE_700,
         fontFamily: FONT_FAMILY_SEMIBOLD,
     },
     bookBtnWrapper: {
@@ -162,8 +162,8 @@ const styles = StyleSheet.create({
         height: 44,
         borderRadius: 12,
         borderWidth: 1.5,
-        borderColor: '#E0E7FF',
-        backgroundColor: '#EEF2FF',
+        borderColor: COLORS.INDIGO_100,
+        backgroundColor: COLORS.INDIGO_50,
         justifyContent: 'center',
         alignItems: 'center',
     },

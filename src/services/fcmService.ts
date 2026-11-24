@@ -6,11 +6,12 @@ import notifee, {
 import messaging, { FirebaseMessagingTypes } from '@react-native-firebase/messaging';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { notificationService } from './notificationService';
-import { showMessage } from 'react-native-flash-message';
+import { showToastInfo } from '../utils/toast';
 import { navigationRef } from '../navigations/AppNavigator';
 
 const DEFAULT_CHANNEL_ID = 'smartdhobi_orders';
 let lastSyncedToken: string | null = null;
+let lastSyncedUserId: string | null = null;
 let lastClickTime = 0;
 let lastClickKey = '';
 let pendingInitialNotification: Record<string, any> | null = null;
@@ -33,10 +34,94 @@ export const consumePendingNotification = () => {
     return data;
 };
 
+export const isNotificationForCurrentSession = (
+    remoteMessage: FirebaseMessagingTypes.RemoteMessage
+): boolean => {
+    try {
+        const { store } = require('../redux/store');
+        const state = store?.getState();
+        const isAuthenticated = state?.auth?.isAuthenticated;
+        const currentUser = state?.auth?.user;
+        const currentToken = state?.auth?.token;
+
+        if (!isAuthenticated || !currentToken || !currentUser) {
+            console.log('🛑 [Notification] Dropped push notification: User is not logged in');
+            return false;
+        }
+
+        const currentUserId = String(currentUser.mainUserId || currentUser._id || '').trim();
+        const currentRole = String(currentUser.role || '').toLowerCase().trim();
+        const mappedCurrentRole = currentRole === 'user' ? 'customer' : currentRole;
+
+        const data = (remoteMessage?.data as Record<string, any>) || {};
+
+        // 1. Check target user ID if present in payload
+        const targetUserId = String(
+            data.userId || data.targetUserId || data.recipientId || data.customerId || ''
+        ).trim();
+
+        if (
+            targetUserId &&
+            targetUserId !== currentUserId &&
+            targetUserId !== String(currentUser._id || '').trim() &&
+            targetUserId !== String(currentUser.mainUserId || '').trim()
+        ) {
+            console.log(`🛑 [Notification] Dropped push: Target user ${targetUserId} does not match active user ${currentUserId}`);
+            return false;
+        }
+
+        // 2. Check target role if present in payload
+        const targetRole = String(
+            data.role || data.targetRole || data.userRole || ''
+        ).toLowerCase().trim();
+
+        if (targetRole) {
+            const mappedTargetRole = (targetRole === 'user' || targetRole === 'customer')
+                ? 'customer'
+                : (targetRole === 'vendor' || targetRole === 'dhobi' || targetRole === 'provider')
+                ? 'dhobi'
+                : targetRole;
+
+            if (mappedTargetRole !== mappedCurrentRole) {
+                console.log(`🛑 [Notification] Dropped push: Target role ${mappedTargetRole} does not match active role ${mappedCurrentRole}`);
+                return false;
+            }
+        }
+
+        // 3. Check event or type naming patterns for cross-role safety
+        const eventType = String(data.event || data.type || '').toLowerCase().trim();
+        if (eventType) {
+            if (eventType.includes('dhobi') || eventType.includes('vendor')) {
+                if (mappedCurrentRole !== 'dhobi') {
+                    console.log(`🛑 [Notification] Dropped push: Event '${eventType}' is for Dhobi, but active role is ${mappedCurrentRole}`);
+                    return false;
+                }
+            } else if (eventType.includes('rider') && !eventType.includes('assigned')) {
+                if (mappedCurrentRole !== 'rider') {
+                    console.log(`🛑 [Notification] Dropped push: Event '${eventType}' is for Rider, but active role is ${mappedCurrentRole}`);
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    } catch (err) {
+        console.error('[Notification] Error verifying notification session:', err);
+        return true;
+    }
+};
+
 export const handleNotificationClick = (data?: Record<string, any>) => {
     try {
         if (!navigationRef.isReady()) {
             console.log('[NotificationClick] Navigation container not ready');
+            return;
+        }
+
+        const { store } = require('../redux/store');
+        const state = store?.getState();
+        if (!state?.auth?.isAuthenticated) {
+            console.log('[NotificationClick] User not authenticated, skipping notification navigation');
             return;
         }
 
@@ -54,15 +139,20 @@ export const handleNotificationClick = (data?: Record<string, any>) => {
             return;
         }
 
-        console.log('🔔 [NotificationClick] Navigating with payload:', data);
+        console.log('[NotificationClick] Navigating with payload:', data);
 
-        if (data.orderId) {
-            (navigationRef.navigate as any)('OrderDetails', { orderId: data.orderId });
+        const orderId = data.orderId || data.id;
+        const eventType = data.event || data.type;
+
+        if (orderId) {
+            (navigationRef.navigate as any)('OrderDetails', { orderId });
+        } else if (eventType === 'pickup-rider-assigned-dhobi' || eventType === 'delivery-rider-assigned-dhobi') {
+            (navigationRef.navigate as any)('MainTabs', { screen: 'Dashboard' });
         } else {
             (navigationRef.navigate as any)('Notification');
         }
     } catch (error) {
-        console.error('❌ [NotificationClick] Error navigating on click:', error);
+        console.error('[NotificationClick] Error navigating on click:', error);
     }
 };
 
@@ -90,7 +180,7 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
                     PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS
                 );
                 if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-                    console.log('⚠️ [Notification] Android POST_NOTIFICATIONS permission denied');
+                    console.log('[Notification] Android POST_NOTIFICATIONS permission denied');
                     return false;
                 }
             }
@@ -105,7 +195,7 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
         const notifeeSettings = await notifee.requestPermission();
         return enabled || notifeeSettings.authorizationStatus >= 1;
     } catch (error) {
-        console.error('❌ [Notification] Error requesting notification permissions:', error);
+        console.error('[Notification] Error requesting notification permissions:', error);
         return false;
     }
 };
@@ -185,22 +275,24 @@ export const displayLocalNotification = async (remoteMessage: FirebaseMessagingT
             },
         });
     } catch (error) {
-        console.error('❌ [Notification] Error displaying local notification:', error);
+        console.error('[Notification] Error displaying local notification:', error);
     }
 };
 
-export const getAndRegisterFCMToken = async (): Promise<string | null> => {
+export const getAndRegisterFCMToken = async (explicitToken?: string): Promise<string | null> => {
     try {
         const { store } = require('../redux/store');
-        const userToken = store?.getState()?.auth?.token;
+        const state = store?.getState();
+        const userToken = explicitToken || state?.auth?.token;
+        const user = state?.auth?.user;
         if (!userToken) {
-            console.log('ℹ️ [Notification] Skip token sync: User not logged in yet');
+            console.log('[Notification] Skip token sync: User not logged in yet');
             return null;
         }
 
         const hasPermission = await requestNotificationPermission();
         if (!hasPermission) {
-            console.log('⚠️ [Notification] Permission not granted, skipping token registration');
+            console.log('[Notification] Permission not granted, skipping token registration');
             return null;
         }
 
@@ -210,7 +302,7 @@ export const getAndRegisterFCMToken = async (): Promise<string | null> => {
                     await messaging().registerDeviceForRemoteMessages();
                 }
             } catch (apnsErr: any) {
-                console.log('⚠️ [FCM] iOS APNs registration notice (e.g. simulator without APNs):', apnsErr?.message || apnsErr);
+                console.log('[FCM] iOS APNs registration notice (e.g. simulator without APNs):', apnsErr?.message || apnsErr);
             }
         }
 
@@ -218,38 +310,72 @@ export const getAndRegisterFCMToken = async (): Promise<string | null> => {
         try {
             fcmToken = await messaging().getToken();
         } catch (tokenErr: any) {
-            console.log('⚠️ [FCM] Could not retrieve FCM token on device:', tokenErr?.message || tokenErr);
+            console.log('[FCM] Could not retrieve FCM token on device:', tokenErr?.message || tokenErr);
             return null;
         }
 
+        const currentUserId = String(user?.mainUserId || user?._id || '').trim();
         if (fcmToken) {
-            if (lastSyncedToken === fcmToken) {
-                console.log('ℹ️ [FCM] Token already synced for session');
+            if (lastSyncedToken === fcmToken && lastSyncedUserId === currentUserId) {
+                console.log('[FCM] Token already synced for session & user:', currentUserId);
                 return fcmToken;
             }
 
-            console.log('🔥 [FCM] Current Token:', fcmToken);
-
-            await notificationService.registerFcmToken(fcmToken);
+            console.log(`[FCM] Syncing token for user ${currentUserId} (${user?.role || 'user'})`);
+            await notificationService.registerFcmToken(fcmToken, userToken);
             lastSyncedToken = fcmToken;
-            console.log('✅ [Notification] FCM token synced with backend');
+            lastSyncedUserId = currentUserId;
+            console.log('[Notification] FCM token synced with backend for user:', currentUserId);
             return fcmToken;
         }
     } catch (error) {
-        console.error('❌ [Notification] Error syncing FCM token:', error);
+        console.error('[Notification] Error syncing FCM token:', error);
     }
     return null;
 };
 
-export const clearFCMToken = async (): Promise<void> => {
+export const clearFCMToken = async (customToken?: string): Promise<void> => {
     try {
-        await notificationService.clearFcmToken().catch((err: any) => {
-            console.log('ℹ️ [Notification] FCM token removal notice:', err?.message || err);
-        });
-        console.log('✅ [Notification] FCM token cleared from backend');
+        const { store } = require('../redux/store');
+        const tokenToUse = customToken || store?.getState()?.auth?.token;
+
         lastSyncedToken = null;
+        lastSyncedUserId = null;
+        recentDisplayedNotifications.clear();
+
+        const tasks: Promise<any>[] = [];
+
+        if (tokenToUse) {
+            console.log('[Notification] Removing FCM token from backend user profile...');
+            tasks.push(
+                notificationService.clearFcmToken(tokenToUse)
+                    .then(() => console.log('[Notification] FCM token successfully removed from backend'))
+                    .catch((err: any) => console.log('[Notification] Backend FCM token removal notice:', err?.response?.data || err?.message || err))
+            );
+        } else {
+            console.log('[Notification] No auth token available to clear FCM token from backend');
+        }
+
+        // 1. Delete token from Firebase client so Google FCM servers revoke this device token
+        tasks.push(
+            messaging().deleteToken()
+                .then(() => console.log('[Notification] FCM token deleted from Firebase client'))
+                .catch((delErr: any) => console.log('[Notification] Firebase deleteToken notice:', delErr?.message || delErr))
+        );
+
+        // 2. Clear all local notifications from drawer so old user notifications don't linger
+        tasks.push(
+            notifee.cancelAllNotifications()
+                .then(() => console.log('[Notification] Cleared all local notifications from tray on logout'))
+                .catch((notifErr: any) => console.log('[Notification] Error clearing local notifications:', notifErr?.message || notifErr))
+        );
+
+        await Promise.race([
+            Promise.allSettled(tasks),
+            new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+        ]);
     } catch (error) {
-        console.log('ℹ️ [Notification] Error clearing FCM token:', error);
+        console.error('[Notification] Error clearing FCM token:', error);
     }
 };
 
@@ -261,7 +387,7 @@ export const checkInitialNotification = async () => {
         const data = initialNotifee?.notification?.data || initialFCM?.data;
 
         if (data && (initialFCM || initialNotifee)) {
-            console.log('🚀 [Notification] App opened from killed state notification:', data);
+            console.log('[Notification] App opened from killed state notification:', data);
             pendingInitialNotification = data;
 
             if (isMainAppReady && navigationRef.isReady()) {
@@ -288,6 +414,10 @@ export const setupFCMListeners = () => {
     checkInitialNotification();
 
     unsubscribeForeground = messaging().onMessage(async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
+        if (!isNotificationForCurrentSession(remoteMessage)) {
+            return;
+        }
+
         const title =
             remoteMessage?.notification?.title ||
             (remoteMessage?.data?.title as string) ||
@@ -300,11 +430,7 @@ export const setupFCMListeners = () => {
 
         await displayLocalNotification(remoteMessage);
 
-        showMessage({
-            message: title,
-            description: body,
-            type: 'info',
-            duration: 4000,
+        showToastInfo(title, body, {
             onPress: () => {
                 handleNotificationClick(remoteMessage?.data);
             },
@@ -313,8 +439,12 @@ export const setupFCMListeners = () => {
 
     unsubscribeTokenRefresh = messaging().onTokenRefresh(async (newToken: string) => {
         try {
-            await notificationService.registerFcmToken(newToken);
-            lastSyncedToken = newToken;
+            const { store } = require('../redux/store');
+            const userToken = store?.getState()?.auth?.token;
+            if (userToken) {
+                await notificationService.registerFcmToken(newToken, userToken);
+                lastSyncedToken = newToken;
+            }
         } catch (err) {
             console.error('[FCM] Error registering refreshed token:', err);
         }
@@ -332,14 +462,28 @@ export const setupFCMListeners = () => {
 
     const { store } = require('../redux/store');
     let previousToken: string | null = store.getState()?.auth?.token || null;
+    let previousUserId: string | null = store.getState()?.auth?.user?._id || null;
+
     const unsubscribeAuth = store.subscribe(() => {
-        const currentToken = store.getState()?.auth?.token;
-        if (currentToken && currentToken !== previousToken) {
+        const state = store.getState();
+        const currentToken = state?.auth?.token;
+        const currentUser = state?.auth?.user;
+        const currentUserId = currentUser?.mainUserId || currentUser?._id || null;
+
+        if (currentToken && (currentToken !== previousToken || currentUserId !== previousUserId)) {
+            const oldToken = previousToken;
             previousToken = currentToken;
+            previousUserId = currentUserId;
+
+            if (oldToken && oldToken !== currentToken) {
+                clearFCMToken(oldToken).catch(() => {});
+            }
             getAndRegisterFCMToken();
         } else if (!currentToken && previousToken) {
+            const oldToken = previousToken;
             previousToken = null;
-            clearFCMToken();
+            previousUserId = null;
+            clearFCMToken(oldToken);
         }
     });
 
@@ -394,6 +538,9 @@ try {
 
 try {
     messaging().setBackgroundMessageHandler(async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
+        if (!isNotificationForCurrentSession(remoteMessage)) {
+            return;
+        }
         if (!remoteMessage.notification) {
             await displayLocalNotification(remoteMessage);
         }
