@@ -24,15 +24,19 @@ import { RootState } from '../../../../redux/store';
 import { SvgXml } from 'react-native-svg';
 import { SVG_ICON } from '../../../../assets/Svg/svgIcon';
 import Header from '../../../../components/Header';
-import { Order, RefundItem } from '../../../../types';
+import { Order, RefundItem, TrackingSnapshot } from '../../../../types';
 import { showMessage } from 'react-native-flash-message';
 import LinearGradient from 'react-native-linear-gradient';
 import moment from 'moment';
-import { WebView } from 'react-native-webview';
 import RazorpayCheckout from 'react-native-razorpay';
 import { getItemTotalPrice, getOrderTotalAmount, enrichOrderWithPrices } from '../../../../utils/priceHelper';
 import ReasonActionModal from '../components/ReasonActionModal';
+import OrderLiveMap from '../../../../components/OrderLiveMap';
+import ConfirmationModal from '../../../../components/ConfirmationModal';
 import { riderService } from '../../../../services/riderService';
+import { socketService } from '../../../../services/socketService';
+import { riderTrackingService, RiderTrackingState } from '../../../../services/riderTrackingService';
+import { generateUuidV4 } from '../../../../utils/locationHelper';
 import { getNextRiderStatus } from '../../../../components/RiderTaskCard';
 import { getRiderTaskStatusColor } from '../../../../utils/statusColors';
 import { showToastSuccess, showToastError, showToastWarning } from '../../../../utils/toast';
@@ -43,7 +47,7 @@ type OrderDetailsRouteProp = RouteProp<RootStackParamList, 'OrderDetails'>;
 const OrderDetailsScreen = () => {
     const route = useRoute<OrderDetailsRouteProp>();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-    const { orderId, initialOrder } = route.params;
+    const { orderId, initialOrder, initialTaskType } = route.params;
     const insets = useSafeAreaInsets();
     const { user } = useSelector((state: RootState) => state.auth);
 
@@ -52,6 +56,8 @@ const OrderDetailsScreen = () => {
     const [timeline, setTimeline] = useState<any[]>([]);
     const [isTimelineOpen, setIsTimelineOpen] = useState(false);
     const [isMapExpanded, setIsMapExpanded] = useState(false);
+    const [mapInitialFocus, setMapInitialFocus] = useState<'route' | 'customer' | 'dhobi'>('route');
+    const [mapFocusTick, setMapFocusTick] = useState(0);
     const [isItemsExpanded, setIsItemsExpanded] = useState(false);
     const [updatingStatus, setUpdatingStatus] = useState(false);
     const [paying, setPaying] = useState(false);
@@ -68,6 +74,24 @@ const OrderDetailsScreen = () => {
     const [refundReason, setRefundReason] = useState('Order was cancelled before service started');
     const [requestingRefund, setRequestingRefund] = useState(false);
     const [collectingCash, setCollectingCash] = useState(false);
+    const [confirmModalConfig, setConfirmModalConfig] = useState<{
+        visible: boolean;
+        type: 'decline_task' | 'collect_cash' | null;
+        taskType?: 'pickup' | 'delivery';
+        codAmount?: number | null;
+    }>({ visible: false, type: null });
+    const [trackingSnapshot, setTrackingSnapshot] = useState<TrackingSnapshot | null>(null);
+    const [riderTrackingState, setRiderTrackingState] = useState<RiderTrackingState>(
+        riderTrackingService.getState()
+    );
+    const [incidentModalVisible, setIncidentModalVisible] = useState(false);
+    const [incidentReason, setIncidentReason] = useState('');
+    const [incidentClientRequestId, setIncidentClientRequestId] = useState<string>('');
+    const [incidentTargetLeg, setIncidentTargetLeg] = useState<{
+        taskType: 'pickup' | 'delivery';
+        assignmentVersion: number;
+    } | null>(null);
+    const [submittingIncident, setSubmittingIncident] = useState(false);
 
     const toggleTimeline = useCallback(() => {
         if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -78,11 +102,15 @@ const OrderDetailsScreen = () => {
     }, []);
 
     const toggleMap = useCallback(() => {
-        if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-            UIManager.setLayoutAnimationEnabledExperimental(true);
-        }
-        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-        setIsMapExpanded(prev => !prev);
+        setMapInitialFocus('route');
+        setMapFocusTick((t) => t + 1);
+        setIsMapExpanded((prev) => !prev);
+    }, []);
+
+    const openMapAtTarget = useCallback((target: 'customer' | 'dhobi') => {
+        setMapInitialFocus(target);
+        setMapFocusTick((t) => t + 1);
+        setIsMapExpanded(true);
     }, []);
 
     const toggleItems = useCallback(() => {
@@ -261,6 +289,136 @@ const OrderDetailsScreen = () => {
         console.log("[ORDER DETAILS] Mounted | Order ID:", orderId, "| User Role:", user?.role);
         fetchOrderDetails();
     }, [fetchOrderDetails, orderId, user?.role]);
+
+    useEffect(() => {
+        const unsubTracking = riderTrackingService.subscribe(setRiderTrackingState);
+        return () => unsubTracking();
+    }, []);
+
+    const orderMongoId = order?._id;
+    const orderStatusRaw = order?.status;
+    const pickupLegResponse = order?.pickupRider?.response;
+    const pickupLegStatus = order?.pickupRider?.status;
+    const pickupLegVersion = order?.pickupRider?.assignmentVersion;
+    const deliveryLegResponse = order?.deliveryRider?.response;
+    const deliveryLegStatus = order?.deliveryRider?.status;
+    const deliveryLegVersion = order?.deliveryRider?.assignmentVersion;
+
+    useEffect(() => {
+        if (!orderMongoId) return;
+
+        const statusNorm = (orderStatusRaw || '').toLowerCase();
+        if (['cancelled', 'delivered', 'completed'].includes(statusNorm)) {
+            setTrackingSnapshot(null);
+            if (riderTrackingService.getState().orderId === orderMongoId) {
+                riderTrackingService.stopTracking().catch(() => {});
+            }
+            return;
+        }
+
+        let activeLeg: 'pickup' | 'delivery' | null = null;
+        if (
+            deliveryLegResponse === 'accepted' &&
+            deliveryLegStatus &&
+            !['unassigned', 'delivered'].includes(deliveryLegStatus) &&
+            statusNorm === 'ready'
+        ) {
+            activeLeg = 'delivery';
+        } else if (
+            pickupLegResponse === 'accepted' &&
+            pickupLegStatus &&
+            !['unassigned', 'dropped_at_dhobi'].includes(pickupLegStatus)
+        ) {
+            activeLeg = 'pickup';
+        }
+
+        const unsubNotif = socketService.onNotification((notif: any) => {
+            const notifOrderId =
+                typeof notif?.orderId === 'object' ? notif?.orderId?._id : notif?.orderId;
+            if (!notifOrderId || String(notifOrderId) === String(orderMongoId)) {
+                fetchOrderDetails();
+            }
+        });
+
+        if (!activeLeg) {
+            setTrackingSnapshot(null);
+            return () => unsubNotif();
+        }
+
+        const currentLegVersion =
+            activeLeg === 'delivery'
+                ? (deliveryLegVersion ?? 0)
+                : (pickupLegVersion ?? 0);
+
+        const refreshTrackingSnapshot = async () => {
+            try {
+                const res = await orderService.getTracking(orderMongoId, activeLeg!);
+                if (res?.data) {
+                    setTrackingSnapshot(res.data);
+                }
+            } catch {}
+        };
+
+        refreshTrackingSnapshot();
+
+        const unsubSocket = socketService.subscribeOrderTracking(
+            orderMongoId,
+            activeLeg,
+            {
+                onSnapshot: (snap) => {
+                    setTrackingSnapshot(snap);
+                },
+                onLocation: (event) => {
+                    if (
+                        typeof event.assignmentVersion === 'number' &&
+                        event.assignmentVersion < currentLegVersion
+                    ) {
+                        return;
+                    }
+                    setTrackingSnapshot(event);
+                },
+                onTrackingStopped: (event) => {
+                    setTrackingSnapshot((prev) => ({
+                        taskType: event.taskType,
+                        assignmentVersion: event.assignmentVersion ?? prev?.assignmentVersion ?? currentLegVersion,
+                        available: false,
+                        stale: event.stale ?? true,
+                        location: null,
+                        recordedAt: event.recordedAt ?? null,
+                        serverReceivedAt: event.serverReceivedAt ?? null,
+                        distanceMeters: event.distanceMeters ?? null,
+                        distanceType: event.distanceType ?? 'straight_line',
+                        etaSeconds: null,
+                        journeyStartedAt: event.journeyStartedAt ?? prev?.journeyStartedAt ?? null,
+                    }));
+                    fetchOrderDetails();
+                },
+                onReconnect: () => {
+                    refreshTrackingSnapshot();
+                    fetchOrderDetails();
+                },
+            }
+        );
+
+        // Guide Section 8.3: 5-second fallback polling while viewing active tracking
+        const pollInterval = setInterval(refreshTrackingSnapshot, 5000);
+
+        return () => {
+            unsubNotif();
+            unsubSocket();
+            clearInterval(pollInterval);
+        };
+    }, [
+        orderMongoId,
+        orderStatusRaw,
+        pickupLegResponse,
+        pickupLegStatus,
+        pickupLegVersion,
+        deliveryLegResponse,
+        deliveryLegStatus,
+        deliveryLegVersion,
+        fetchOrderDetails,
+    ]);
 
     const handleConfirmCancel = async () => {
         const targetOrderId = order?._id || orderId;
@@ -554,8 +712,99 @@ const OrderDetailsScreen = () => {
             console.error('[RIDER RESPOND ERROR]', err);
             const msg = err?.response?.data?.message || err?.message || 'Failed to respond to task';
             showToastError('Action Failed', msg);
+            await fetchOrderDetails();
         } finally {
             setUpdatingRiderAction(false);
+        }
+    };
+
+    const handleRiderConfirmHandoff = async (taskType: 'pickup' | 'delivery', assignmentVersion: number) => {
+        const targetOrderId = order?._id || orderId;
+        try {
+            setUpdatingRiderAction(true);
+            const res = await riderService.confirmHandoff(targetOrderId, taskType, assignmentVersion);
+            showToastSuccess('Handoff Confirmed', res?.message || 'Custody handoff confirmed');
+            await fetchOrderDetails();
+        } catch (err: any) {
+            const msg = err?.response?.data?.message || err?.message || 'Failed to confirm handoff';
+            showToastError('Handoff Failed', msg);
+            await fetchOrderDetails();
+        } finally {
+            setUpdatingRiderAction(false);
+        }
+    };
+
+    const handleRiderStartJourney = async (taskType: 'pickup' | 'delivery', assignmentVersion: number) => {
+        const targetOrderId = order?._id || orderId;
+        try {
+            setUpdatingRiderAction(true);
+            const res = await riderService.startJourney(targetOrderId, taskType, assignmentVersion);
+            showToastSuccess('Journey Started', res?.message || 'Customer notified that you are on the way');
+            riderTrackingService.startTracking(targetOrderId, taskType, assignmentVersion).then((started) => {
+                if (!started) {
+                    const trackErr = riderTrackingService.getState().lastError;
+                    if (trackErr) {
+                        showToastWarning('GPS Tracking Notice', trackErr);
+                    }
+                }
+            }).catch(() => {});
+            await fetchOrderDetails();
+        } catch (err: any) {
+            const msg = err?.response?.data?.message || err?.message || 'Failed to start journey';
+            showToastError('Start Journey Failed', msg);
+            await fetchOrderDetails();
+        } finally {
+            setUpdatingRiderAction(false);
+        }
+    };
+
+    const handleOpenIncidentModal = (taskType: 'pickup' | 'delivery', assignmentVersion: number) => {
+        const sameTarget =
+            incidentTargetLeg?.taskType === taskType &&
+            incidentTargetLeg?.assignmentVersion === assignmentVersion &&
+            Boolean(incidentClientRequestId);
+
+        if (!sameTarget) {
+            // Guide Section 11.1: Generate and persist clientRequestId before submitting; reuse on retry
+            setIncidentClientRequestId(`incident-${generateUuidV4()}`);
+            setIncidentTargetLeg({ taskType, assignmentVersion });
+            setIncidentReason('');
+        }
+        setIncidentModalVisible(true);
+    };
+
+    const handleSubmitIncident = async () => {
+        if (!incidentTargetLeg || !incidentReason.trim()) {
+            showToastWarning('Reason Required', 'Please describe the issue before submitting.');
+            return;
+        }
+        const targetOrderId = order?._id || orderId;
+        const reqId = incidentClientRequestId || `incident-${generateUuidV4()}`;
+        if (!incidentClientRequestId) {
+            setIncidentClientRequestId(reqId);
+        }
+
+        try {
+            setSubmittingIncident(true);
+            await riderService.reportIncident(targetOrderId, {
+                taskType: incidentTargetLeg.taskType,
+                assignmentVersion: incidentTargetLeg.assignmentVersion,
+                reason: incidentReason.trim().slice(0, 1000),
+                clientRequestId: reqId,
+            });
+            showToastSuccess('Assistance Requested', 'Admin, Customer, and Dhobi have been notified.');
+            setIncidentModalVisible(false);
+            setIncidentReason('');
+            setIncidentClientRequestId('');
+            setIncidentTargetLeg(null);
+            await riderTrackingService.stopTracking();
+            await fetchOrderDetails();
+        } catch (err: any) {
+            const msg = err?.response?.data?.message || err?.message || 'Failed to report incident';
+            showToastError('Report Failed', msg);
+            await fetchOrderDetails();
+        } finally {
+            setSubmittingIncident(false);
         }
     };
 
@@ -584,10 +833,12 @@ const OrderDetailsScreen = () => {
                 Boolean(order?.cashCollectedAt);
 
             if (isCodOrder && !isCashDone) {
-                const codAmt = order?.cashCollection?.amount || getOrderTotalAmount(order, user?.role);
+                const codAmt = order?.cashCollection?.amount;
                 showToastWarning(
                     'Cash Collection Required',
-                    `Please collect ₹${codAmt} cash before marking clothes as picked up.`
+                    codAmt !== undefined && codAmt !== null
+                        ? `Please collect ₹${codAmt} cash before marking clothes as picked up.`
+                        : 'Please collect COD cash before marking clothes as picked up.'
                 );
                 return;
             }
@@ -597,6 +848,9 @@ const OrderDetailsScreen = () => {
             setUpdatingRiderAction(true);
             console.log(`[RIDER ACTION] Updating trip status: ${targetOrderId}, taskType: ${taskType}, nextStatus: ${nextStatus}`);
             const res = await riderService.updateTripStatus(targetOrderId, taskType, nextStatus);
+            if (nextStatus === 'dropped_at_dhobi' || nextStatus === 'delivered') {
+                await riderTrackingService.stopTracking();
+            }
             showToastSuccess(
                 'Status Updated',
                 res.message || `Status updated to ${nextStatus.replace(/_/g, ' ')}`
@@ -621,6 +875,10 @@ const OrderDetailsScreen = () => {
             taskType: 'pickup' | 'delivery';
             status: string;
             response: 'pending' | 'accepted' | 'declined' | string;
+            assignmentVersion: number;
+            journeyStartedAt?: string | null;
+            handoffRequired?: boolean;
+            handoffConfirmedAt?: string | null;
             from?: string;
             to?: string;
             scheduledAt?: string;
@@ -629,6 +887,12 @@ const OrderDetailsScreen = () => {
         const currentRiderId = String(user?.mainUserId || user?._id || '').trim();
         const initialTask = route.params?.initialOrder as any;
         const initialType = initialTask?.taskType as 'pickup' | 'delivery' | undefined;
+        const legMap = new Map<string, any>();
+        if (Array.isArray(order?.riderLegs)) {
+            for (const leg of order.riderLegs) {
+                if (leg?.taskType) legMap.set(leg.taskType, leg);
+            }
+        }
 
         const matchesRider = (field: any) => {
             if (!field) return false;
@@ -640,13 +904,18 @@ const OrderDetailsScreen = () => {
         if (order?.pickupRider && order.pickupRider.status !== 'unassigned') {
             const isMatched = matchesRider(order.pickupRider) || initialType === 'pickup' || !order.deliveryRider;
             if (isMatched) {
+                const legInfo = legMap.get('pickup');
                 list.push({
                     taskType: 'pickup',
                     status: order.pickupRider.status || 'assigned',
                     response: order.pickupRider.response || (initialType === 'pickup' ? initialTask?.response : 'accepted') || 'accepted',
-                    from: order.pickupAddress || 'Customer Location',
-                    to: (typeof order.providerId === 'object' && order.providerId?.address) || 'Dhobi Shop',
-                    scheduledAt: order.pickupTime || order.pickupRider.assignedAt,
+                    assignmentVersion: typeof order.pickupRider.assignmentVersion === 'number' ? order.pickupRider.assignmentVersion : 0,
+                    journeyStartedAt: order.pickupRider.journeyStartedAt || null,
+                    handoffRequired: Boolean(order.pickupRider.handoffRequired),
+                    handoffConfirmedAt: order.pickupRider.handoffConfirmedAt || null,
+                    from: legInfo?.from || order.locations?.customer?.address || order.pickupAddress || 'Customer Location',
+                    to: legInfo?.to || order.locations?.dhobi?.address || (typeof order.providerId === 'object' && order.providerId?.address) || 'Dhobi Shop',
+                    scheduledAt: order.pickupTime || order.pickupRider.assignedAt || undefined,
                 });
             }
         } else if (initialType === 'pickup') {
@@ -654,6 +923,7 @@ const OrderDetailsScreen = () => {
                 taskType: 'pickup',
                 status: initialTask.status || 'assigned',
                 response: initialTask.response || 'accepted',
+                assignmentVersion: 0,
                 from: initialTask.from || order?.pickupAddress || 'Customer Location',
                 to: initialTask.to || (typeof order?.providerId === 'object' && order?.providerId?.address) || 'Dhobi Shop',
                 scheduledAt: initialTask.scheduledAt || order?.pickupTime,
@@ -663,13 +933,18 @@ const OrderDetailsScreen = () => {
         if (order?.deliveryRider && order.deliveryRider.status !== 'unassigned') {
             const isMatched = matchesRider(order.deliveryRider) || initialType === 'delivery';
             if (isMatched) {
+                const legInfo = legMap.get('delivery');
                 list.push({
                     taskType: 'delivery',
                     status: order.deliveryRider.status || 'assigned',
                     response: order.deliveryRider.response || (initialType === 'delivery' ? initialTask?.response : 'accepted') || 'accepted',
-                    from: (typeof order.providerId === 'object' && order.providerId?.address) || 'Dhobi Shop',
-                    to: order.deliveryAddress || order.pickupAddress || 'Customer Location',
-                    scheduledAt: order.deliveryTime || order.deliveryRider.assignedAt,
+                    assignmentVersion: typeof order.deliveryRider.assignmentVersion === 'number' ? order.deliveryRider.assignmentVersion : 0,
+                    journeyStartedAt: order.deliveryRider.journeyStartedAt || null,
+                    handoffRequired: Boolean(order.deliveryRider.handoffRequired),
+                    handoffConfirmedAt: order.deliveryRider.handoffConfirmedAt || null,
+                    from: legInfo?.from || order.locations?.dhobi?.address || (typeof order.providerId === 'object' && order.providerId?.address) || 'Dhobi Shop',
+                    to: legInfo?.to || order.locations?.customer?.address || order.deliveryAddress || order.pickupAddress || 'Customer Location',
+                    scheduledAt: order.deliveryTime || order.deliveryRider.assignedAt || undefined,
                 });
             }
         } else if (initialType === 'delivery') {
@@ -677,6 +952,7 @@ const OrderDetailsScreen = () => {
                 taskType: 'delivery',
                 status: initialTask.status || 'assigned',
                 response: initialTask.response || 'accepted',
+                assignmentVersion: 0,
                 from: initialTask.from || (typeof order?.providerId === 'object' && order?.providerId?.address) || 'Dhobi Shop',
                 to: initialTask.to || order?.deliveryAddress || order?.pickupAddress || 'Customer Location',
                 scheduledAt: initialTask.scheduledAt || order?.deliveryTime,
@@ -689,6 +965,10 @@ const OrderDetailsScreen = () => {
                     taskType: 'pickup',
                     status: order.pickupRider.status || 'assigned',
                     response: order.pickupRider.response || 'accepted',
+                    assignmentVersion: typeof order.pickupRider.assignmentVersion === 'number' ? order.pickupRider.assignmentVersion : 0,
+                    journeyStartedAt: order.pickupRider.journeyStartedAt || null,
+                    handoffRequired: Boolean(order.pickupRider.handoffRequired),
+                    handoffConfirmedAt: order.pickupRider.handoffConfirmedAt || null,
                 });
             }
             if (order?.deliveryRider) {
@@ -696,6 +976,10 @@ const OrderDetailsScreen = () => {
                     taskType: 'delivery',
                     status: order.deliveryRider.status || 'assigned',
                     response: order.deliveryRider.response || 'accepted',
+                    assignmentVersion: typeof order.deliveryRider.assignmentVersion === 'number' ? order.deliveryRider.assignmentVersion : 0,
+                    journeyStartedAt: order.deliveryRider.journeyStartedAt || null,
+                    handoffRequired: Boolean(order.deliveryRider.handoffRequired),
+                    handoffConfirmedAt: order.deliveryRider.handoffConfirmedAt || null,
                 });
             }
         }
@@ -839,10 +1123,18 @@ const OrderDetailsScreen = () => {
             if (currentStatus === 'cancelled') return null;
 
             const tasks = getRiderTasksForOrder();
-            const activeTask = tasks.find(t => {
+            const preferredTask = initialTaskType
+                ? tasks.find((t) => t.taskType === initialTaskType)
+                : undefined;
+            const preferredIncomplete = preferredTask &&
+                !['dropped_at_dhobi', 'delivered', 'completed'].includes((preferredTask.status || '').toLowerCase().trim()) &&
+                preferredTask.response !== 'declined'
+                ? preferredTask
+                : undefined;
+            const activeTask = preferredIncomplete || tasks.find(t => {
                 const statusLower = (t.status || '').toLowerCase().trim();
                 return statusLower !== 'dropped_at_dhobi' && statusLower !== 'delivered' && statusLower !== 'completed' && t.response !== 'declined';
-            }) || tasks[0];
+            }) || preferredTask || tasks[0];
 
             if (!activeTask) return null;
 
@@ -856,20 +1148,28 @@ const OrderDetailsScreen = () => {
                 return (
                     <View style={[styles.fixedBottomBar, { paddingBottom: bottomBarPaddingBottom }]}>
                         <View style={styles.bottomBarRow}>
-                            <TouchableOpacity
-                                style={styles.fixedRejectBtn}
-                                onPress={() => handleRiderRespond(activeTask.taskType, 'declined')}
-                                disabled={updatingRiderAction}
-                                activeOpacity={0.7}
-                            >
-                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                                    <SvgXml xml={SVG_ICON.Cancel_Icon('#DC2626')} width={14} height={14} style={{ marginRight: 6 }} />
-                                    <Text style={styles.fixedRejectBtnText}>Decline</Text>
-                                </View>
-                            </TouchableOpacity>
+                            {!activeTask.handoffRequired && (
+                                <TouchableOpacity
+                                    style={styles.fixedRejectBtn}
+                                    onPress={() =>
+                                        setConfirmModalConfig({
+                                            visible: true,
+                                            type: 'decline_task',
+                                            taskType: activeTask.taskType,
+                                        })
+                                    }
+                                    disabled={updatingRiderAction}
+                                    activeOpacity={0.7}
+                                >
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
+                                        <SvgXml xml={SVG_ICON.Cancel_Icon('#DC2626')} width={14} height={14} style={{ marginRight: 6 }} />
+                                        <Text style={styles.fixedRejectBtnText}>Decline</Text>
+                                    </View>
+                                </TouchableOpacity>
+                            )}
 
                             <TouchableOpacity
-                                style={styles.fixedPrimaryBtnWrapper}
+                                style={activeTask.handoffRequired ? styles.fixedFullBtnWrapper : styles.fixedPrimaryBtnWrapper}
                                 onPress={() => handleRiderRespond(activeTask.taskType, 'accepted')}
                                 disabled={updatingRiderAction}
                                 activeOpacity={0.8}
@@ -891,8 +1191,61 @@ const OrderDetailsScreen = () => {
                 return null;
             }
 
-            // Rider COD Cash Collection logic
-            const isPickupArrived = isPickup && (order?.pickupRider?.status === 'arrived' || (activeTask.status || '').toLowerCase() === 'arrived');
+            // Guide Sections 5.3 & 11.2: Replacement rider with custody handoff must confirm handoff before progressing
+            if (activeTask.handoffRequired) {
+                return (
+                    <View style={[styles.fixedBottomBar, { paddingBottom: bottomBarPaddingBottom }]}>
+                        <TouchableOpacity
+                            style={styles.fixedFullBtnWrapper}
+                            onPress={() => handleRiderConfirmHandoff(activeTask.taskType, activeTask.assignmentVersion)}
+                            disabled={updatingRiderAction}
+                            activeOpacity={0.8}
+                        >
+                            <LinearGradient colors={['#F59E0B', '#D97706']} style={styles.actionGradient}>
+                                {updatingRiderAction ? (
+                                    <ActivityIndicator color={COLORS.WHITE} />
+                                ) : (
+                                    <Text style={styles.actionButtonText}>Confirm Custody Handoff</Text>
+                                )}
+                            </LinearGradient>
+                        </TouchableOpacity>
+                    </View>
+                );
+            }
+
+            const statusLower = (activeTask.status || '').toLowerCase().trim();
+            // Guide Sections 5.3, 9 & 10: Explicit Start Journey triggers on-the-way notification & starts GPS
+            const canStartPickupJourney =
+                isPickup && ['assigned', 'arrived'].includes(statusLower) && !activeTask.journeyStartedAt;
+            const canStartDeliveryJourney =
+                !isPickup && statusLower === 'picked_up_from_dhobi' && currentStatus === 'ready' && !activeTask.journeyStartedAt;
+
+            if (canStartPickupJourney || canStartDeliveryJourney) {
+                return (
+                    <View style={[styles.fixedBottomBar, { paddingBottom: bottomBarPaddingBottom }]}>
+                        <TouchableOpacity
+                            style={styles.fixedFullBtnWrapper}
+                            onPress={() => handleRiderStartJourney(activeTask.taskType, activeTask.assignmentVersion)}
+                            disabled={updatingRiderAction}
+                            activeOpacity={0.8}
+                        >
+                            <LinearGradient
+                                colors={isPickup ? ['#2563EB', '#1D4ED8'] : ['#7C3AED', '#6D28D9']}
+                                style={styles.actionGradient}
+                            >
+                                {updatingRiderAction ? (
+                                    <ActivityIndicator color={COLORS.WHITE} />
+                                ) : (
+                                    <Text style={styles.actionButtonText}>Start Journey</Text>
+                                )}
+                            </LinearGradient>
+                        </TouchableOpacity>
+                    </View>
+                );
+            }
+
+            // Rider COD Cash Collection logic (Guide Section 12.2: source amount from cashCollection.amount)
+            const isPickupArrived = isPickup && (order?.pickupRider?.status === 'arrived' || statusLower === 'arrived');
             const method = (order?.paymentMethod || '').toLowerCase();
             const isCod = method === 'cod' || method === 'cash' || (Boolean(order?.cashCollection) && method !== 'online') || !!order?.cashCollectedAt;
             const isCashCollected =
@@ -904,14 +1257,20 @@ const OrderDetailsScreen = () => {
                 ['completed', 'paid'].includes((order?.cashCollection?.status || '').toLowerCase());
             const isCashPending = isCod && !isCashCollected && !isPaymentCompleted;
             const canCollectCash = isPickupArrived && isCashPending;
-            const codAmount = order?.cashCollection?.amount ?? getOrderTotalAmount(order, user?.role);
+            const codAmount = order?.cashCollection?.amount;
 
             if (canCollectCash) {
                 return (
                     <View style={[styles.fixedBottomBar, { paddingBottom: bottomBarPaddingBottom }]}>
                         <TouchableOpacity
                             style={styles.fixedFullBtnWrapper}
-                            onPress={handleCollectCash}
+                            onPress={() =>
+                                setConfirmModalConfig({
+                                    visible: true,
+                                    type: 'collect_cash',
+                                    codAmount: codAmount ?? null,
+                                })
+                            }
                             disabled={collectingCash}
                             activeOpacity={0.8}
                         >
@@ -921,7 +1280,11 @@ const OrderDetailsScreen = () => {
                                 ) : (
                                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
                                         <SvgXml xml={SVG_ICON.Cash_Icon(COLORS.WHITE)} width={18} height={18} style={{ marginRight: 6 }} />
-                                        <Text style={styles.actionButtonText}>Collect Cash (₹{codAmount})</Text>
+                                        <Text style={styles.actionButtonText}>
+                                            {codAmount !== undefined && codAmount !== null
+                                                ? `Collect Cash (₹${codAmount})`
+                                                : 'Collect Cash'}
+                                        </Text>
                                     </View>
                                 )}
                             </LinearGradient>
@@ -964,7 +1327,6 @@ const OrderDetailsScreen = () => {
                 );
             }
 
-            const statusLower = (activeTask.status || '').toLowerCase().trim();
             if (statusLower === 'dropped_at_dhobi' || statusLower === 'delivered' || statusLower === 'completed') {
                 return null;
             }
@@ -1591,9 +1953,16 @@ const OrderDetailsScreen = () => {
                                         />
 
                                         <View style={styles.trackingText}>
-                                            <Text style={styles.trackingLabel}>
-                                                1. Pickup from Customer
-                                            </Text>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                                <Text style={styles.trackingLabel}>
+                                                    1. Pickup from Customer
+                                                </Text>
+                                                <TouchableOpacity onPress={() => openMapAtTarget('customer')} activeOpacity={0.7}>
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_SEMIBOLD, color: '#059669' }}>
+                                                        View on Map
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            </View>
 
                                             <Text style={styles.trackingValue} numberOfLines={2}>
                                                 {customerAddress}
@@ -1637,9 +2006,16 @@ const OrderDetailsScreen = () => {
                                         />
 
                                         <View style={styles.trackingText}>
-                                            <Text style={styles.trackingLabel}>
-                                                2. Dhobi Partner Store
-                                            </Text>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                                <Text style={styles.trackingLabel}>
+                                                    2. Dhobi Partner Store
+                                                </Text>
+                                                <TouchableOpacity onPress={() => openMapAtTarget('dhobi')} activeOpacity={0.7}>
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.PURPLE_600 }}>
+                                                        View on Map
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            </View>
 
                                             <Text style={styles.trackingValue} numberOfLines={2}>
                                                 {dhobiAddress}
@@ -1710,7 +2086,7 @@ const OrderDetailsScreen = () => {
                                     </View>
                                 </View>
 
-                                {/* Collapsible Leaflet Map */}
+                                {/* Collapsible Native Google Map with Live Tracking */}
                                 {!isMapExpanded ? (
                                     <TouchableOpacity
                                         activeOpacity={0.7}
@@ -1728,116 +2104,47 @@ const OrderDetailsScreen = () => {
                                     >
                                         <SvgXml xml={SVG_ICON.Location_Icon(COLORS.PURPLE_600)} width={14} height={14} />
                                         <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.PURPLE_700 }}>
-                                            Show Interactive Route Map ({distanceStr})
+                                            {trackingSnapshot?.available && !trackingSnapshot?.stale
+                                                ? `Show Live Tracking Map (${distanceStr})`
+                                                : `Show Route Map (${distanceStr})`}
                                         </Text>
                                     </TouchableOpacity>
                                 ) : (
-                                    <View style={{ marginTop: 14 }}>
-                                        <View style={{ height: 240, borderRadius: 16, overflow: 'hidden', backgroundColor: COLORS.GRAY_100 }}>
-                                            <WebView
-                                                originWhitelist={['*']}
-                                                source={{
-                                                    html: `
-                                                        <!DOCTYPE html>
-                                                        <html>
-                                                        <head>
-                                                            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
-                                                            <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-                                                            <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-                                                            <style>
-                                                                html, body, #map { height: 100%; width: 100%; margin: 0; padding: 0; background: #f3f4f6; }
-                                                                .leaflet-control-attribution { font-size: 9px !important; }
-                                                                .marker-pin {
-                                                                    width: 28px;
-                                                                    height: 28px;
-                                                                    border-radius: 50%;
-                                                                    display: flex;
-                                                                    align-items: center;
-                                                                    justify-content: center;
-                                                                    color: white;
-                                                                    font-weight: bold;
-                                                                    font-size: 12px;
-                                                                    font-family: sans-serif;
-                                                                    box-shadow: 0 3px 6px rgba(0,0,0,0.3);
-                                                                }
-                                                                .pin-p { background-color: #10B981; border: 2px solid #ffffff; }
-                                                                .pin-d { background-color: #7C3AED; border: 2px solid #ffffff; }
-                                                            </style>
-                                                        </head>
-                                                        <body>
-                                                            <div id="map"></div>
-                                                            <script>
-                                                                var pLat = ${pLat};
-                                                                var pLon = ${pLon};
-                                                                var dLat = ${dLat};
-                                                                var dLon = ${dLon};
-
-                                                                var map = L.map('map', { zoomControl: false });
-                                                                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                                                                    maxZoom: 19
-                                                                }).addTo(map);
-
-                                                                var pickupIcon = L.divIcon({
-                                                                    className: 'custom-div-icon',
-                                                                    html: "<div class='marker-pin pin-p'>P</div>",
-                                                                    iconSize: [28, 28],
-                                                                    iconAnchor: [14, 14]
-                                                                });
-
-                                                                var deliveryIcon = L.divIcon({
-                                                                    className: 'custom-div-icon',
-                                                                    html: "<div class='marker-pin pin-d'>D</div>",
-                                                                    iconSize: [28, 28],
-                                                                    iconAnchor: [14, 14]
-                                                                });
-
-                                                                var pMarker = L.marker([pLat, pLon], { icon: pickupIcon }).addTo(map).bindPopup('<b>Customer Location</b><br/>' + ${JSON.stringify(customerAddress)});
-                                                                var dMarker = L.marker([dLat, dLon], { icon: deliveryIcon }).addTo(map).bindPopup('<b>Dhobi / Store Location</b><br/>' + ${JSON.stringify(dhobiAddress)});
-
-                                                                var routeLine = L.polyline([[pLat, pLon], [dLat, dLon]], {
-                                                                    color: '#7C3AED',
-                                                                    weight: 3,
-                                                                    dashArray: '6, 8',
-                                                                    opacity: 0.8
-                                                                }).addTo(map);
-
-                                                                if (pLat === dLat && pLon === dLon) {
-                                                                    map.setView([pLat, pLon], 14);
-                                                                } else {
-                                                                    var group = new L.featureGroup([pMarker, dMarker, routeLine]);
-                                                                    map.fitBounds(group.getBounds().pad(0.3));
-                                                                }
-                                                            </script>
-                                                        </body>
-                                                        </html>
-                                                    `
-                                                }}
-                                                style={{ flex: 1 }}
-                                                nestedScrollEnabled={true}
-                                            />
-                                        </View>
-
-                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingHorizontal: 4 }}>
-                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#10B981' }} />
-                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_600 }}>Customer</Text>
-                                                </View>
-                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#8B5CF6' }} />
-                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_600 }}>Dhobi Store</Text>
-                                                </View>
-                                            </View>
-                                            <TouchableOpacity
-                                                activeOpacity={0.7}
-                                                onPress={toggleMap}
-                                                style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-                                            >
-                                                <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.PURPLE_600 }}>Hide Map</Text>
-                                                <SvgXml xml={SVG_ICON.chevron_up(COLORS.PURPLE_600)} width={12} height={12} />
-                                            </TouchableOpacity>
-                                        </View>
-                                    </View>
+                                    <OrderLiveMap
+                                        customerCoord={{
+                                            latitude: pLat,
+                                            longitude: pLon,
+                                            address: customerAddress,
+                                        }}
+                                        dhobiCoord={{
+                                            latitude: dLat,
+                                            longitude: dLon,
+                                            address: dhobiAddress,
+                                        }}
+                                        trackingSnapshot={trackingSnapshot}
+                                        activeLeg={trackingSnapshot?.taskType ?? null}
+                                        distanceLabel={distanceStr}
+                                        initialFocus={mapInitialFocus}
+                                        focusTick={mapFocusTick}
+                                        onHideMap={toggleMap}
+                                        onOpenDirections={
+                                            isRider
+                                                ? (lat, lng, label) => {
+                                                      const url = Platform.select({
+                                                          ios: `maps://app?daddr=${lat},${lng}`,
+                                                          android: `google.navigation:q=${lat},${lng}`,
+                                                      });
+                                                      if (url) {
+                                                          Linking.openURL(url).catch(() =>
+                                                              Linking.openURL(
+                                                                  `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&q=${encodeURIComponent(label)}`
+                                                              )
+                                                          );
+                                                      }
+                                                  }
+                                                : undefined
+                                        }
+                                    />
                                 )}
                             </View>
                         );
@@ -1912,6 +2219,11 @@ const OrderDetailsScreen = () => {
                                                 <Text style={{ fontSize: 14, fontFamily: FONT_FAMILY_EXTRABOLD, color: COLORS.GRAY_900 }}>{riderName}</Text>
                                                 {riderMobile ? (
                                                     <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_500, marginTop: 1 }}>{riderMobile}</Text>
+                                                ) : null}
+                                                {(riderObj?.vehicleType || riderObj?.vehicleNumber) ? (
+                                                    <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.PURPLE_700, marginTop: 2 }}>
+                                                        {[riderObj?.vehicleType ? String(riderObj.vehicleType).toUpperCase() : null, riderObj?.vehicleNumber].filter(Boolean).join(' · ')}
+                                                    </Text>
                                                 ) : null}
                                             </View>
                                         </View>
@@ -2206,19 +2518,22 @@ const OrderDetailsScreen = () => {
                                                 item.role === 'user' ? COLORS.BLUE_600 :
                                                     item.role === 'dhobi' ? COLORS.PURPLE_600 :
                                                         item.role === 'rider' ? COLORS.AMBER_600 :
-                                                            COLORS.GREEN_600;
+                                                            item.role === 'system' ? COLORS.GRAY_600 :
+                                                                COLORS.GREEN_600;
 
                                             const roleBg =
                                                 item.role === 'user' ? '#EFF6FF' :
                                                     item.role === 'dhobi' ? '#FAF5FF' :
                                                         item.role === 'rider' ? '#FFFBEB' :
-                                                            '#F0FDF4';
+                                                            item.role === 'system' ? COLORS.GRAY_100 :
+                                                                '#F0FDF4';
 
                                             const roleLabel =
                                                 item.role === 'user' ? 'Customer' :
                                                     item.role === 'dhobi' ? 'Dhobi' :
                                                         item.role === 'rider' ? 'Rider' :
-                                                            'Admin';
+                                                            item.role === 'system' ? 'System' :
+                                                                'Admin';
 
                                             return (
                                                 <View key={item._id || index} style={{ flexDirection: 'row', marginBottom: 16, position: 'relative' }}>
@@ -2348,6 +2663,106 @@ const OrderDetailsScreen = () => {
                             </View>
                         ) : null
                     )}
+
+                    {/* Open Rider Incident Notice (Guide Section 11.1) */}
+                    {((order.openIncidentCount ?? 0) > 0 || (Array.isArray(order.incidents) && order.incidents.some(inc => inc.status === 'open'))) && (
+                        <View style={styles.actionSectionPremium}>
+                            <View style={styles.warningBannerPremium}>
+                                <SvgXml xml={SVG_ICON.clock_Icon(COLORS.AMBER_600)} width={20} height={20} />
+                                <View style={{ marginLeft: 10, flex: 1 }}>
+                                    <Text style={styles.warningBannerTitle}>Waiting for Admin Assistance</Text>
+                                    <Text style={styles.warningBannerSub}>
+                                        A rider assistance incident is open for this order. Admin will review and reassign if needed.
+                                    </Text>
+                                </View>
+                            </View>
+                        </View>
+                    )}
+
+                    {/* Rider Live GPS & Incident Assistance Controls */}
+                    {isRider && !['cancelled', 'delivered', 'completed'].includes(currentStatus) && (() => {
+                        const tasks = getRiderTasksForOrder();
+                        const activeTask = tasks.find(t => {
+                            const s = (t.status || '').toLowerCase().trim();
+                            return s !== 'dropped_at_dhobi' && s !== 'delivered' && s !== 'completed' && t.response === 'accepted';
+                        });
+                        if (!activeTask) return null;
+
+                        const isGpsActiveHere =
+                            riderTrackingState.isTracking &&
+                            riderTrackingState.orderId === order._id &&
+                            riderTrackingState.taskType === activeTask.taskType;
+                        const hasOpenIncident =
+                            (order.openIncidentCount ?? 0) > 0 ||
+                            (Array.isArray(order.incidents) &&
+                                order.incidents.some(i => i.status === 'open' && i.taskType === activeTask.taskType));
+
+                        return (
+                            <View style={styles.actionSectionPremium}>
+                                <View style={[styles.premiumCard, { marginBottom: 0, padding: 14 }]}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                                        <View style={{ flex: 1, marginRight: 8 }}>
+                                            <Text style={{ fontSize: 13, fontFamily: FONT_FAMILY_EXTRABOLD, color: COLORS.GRAY_900 }}>
+                                                {isGpsActiveHere ? 'Live GPS Sharing Active' : 'Trip GPS & Assistance'}
+                                            </Text>
+                                            <Text style={{ fontSize: 11, fontFamily: FONT_FAMILY_MEDIUM, color: riderTrackingState.lastError ? COLORS.RED_600 : COLORS.GRAY_500, marginTop: 2 }}>
+                                                {isGpsActiveHere
+                                                    ? `Seq #${riderTrackingState.sequence}${riderTrackingState.lastSentAt ? ` · Sent ${moment(riderTrackingState.lastSentAt).format('hh:mm:ss A')}` : ''}`
+                                                    : (riderTrackingState.lastError || 'Share GPS while heading to pickup or delivery')}
+                                            </Text>
+                                        </View>
+                                        <TouchableOpacity
+                                            onPress={() => {
+                                                if (isGpsActiveHere) {
+                                                    riderTrackingService.stopTracking();
+                                                } else {
+                                                    riderTrackingService.startTracking(
+                                                        order._id,
+                                                        activeTask.taskType,
+                                                        activeTask.assignmentVersion
+                                                    );
+                                                }
+                                            }}
+                                            style={{
+                                                backgroundColor: isGpsActiveHere ? COLORS.RED_50 : COLORS.BLUE_50,
+                                                borderColor: isGpsActiveHere ? COLORS.RED_200 : COLORS.BLUE_200,
+                                                borderWidth: 1,
+                                                paddingHorizontal: 12,
+                                                paddingVertical: 7,
+                                                borderRadius: 10,
+                                            }}
+                                        >
+                                            <Text style={{ fontSize: 11.5, fontFamily: FONT_FAMILY_SEMIBOLD, color: isGpsActiveHere ? COLORS.RED_700 : COLORS.BLUE_700 }}>
+                                                {isGpsActiveHere ? 'Stop GPS' : 'Share GPS'}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
+
+                                    {!hasOpenIncident && (
+                                        <TouchableOpacity
+                                            onPress={() => handleOpenIncidentModal(activeTask.taskType, activeTask.assignmentVersion)}
+                                            style={{
+                                                flexDirection: 'row',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                backgroundColor: COLORS.AMBER_50,
+                                                borderColor: COLORS.AMBER_200,
+                                                borderWidth: 1,
+                                                borderRadius: 10,
+                                                paddingVertical: 9,
+                                                gap: 6,
+                                            }}
+                                        >
+                                            <SvgXml xml={SVG_ICON.clock_Icon(COLORS.AMBER_700)} width={14} height={14} />
+                                            <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.AMBER_800 }}>
+                                                Report Breakdown / Request Admin Assistance
+                                            </Text>
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
+                            </View>
+                        );
+                    })()}
 
                     {/* Customer Cancellation Request Review Notice */}
                     {!isDhobi && user?.role !== 'rider' && currentStatus !== 'cancelled' && order?.cancellationRequest?.status === 'pending' && (
@@ -2712,6 +3127,65 @@ const OrderDetailsScreen = () => {
                 dismissText="Cancel"
                 confirmBtnColor={COLORS.GREEN_600}
                 maxLength={500}
+            />
+            {/* Rider Incident / Assistance Modal */}
+            <ReasonActionModal
+                visible={incidentModalVisible}
+                title="Request Admin Assistance"
+                subtitle="Report a vehicle breakdown or emergency. Admin, Customer, and Dhobi will be notified immediately."
+                presetReasons={[
+                    'Vehicle breakdown; assistance required.',
+                    'Flat tire / mechanical issue on route.',
+                    'Unable to reach location due to road closure.',
+                    'Personal emergency; need reassignment.',
+                ]}
+                placeholder="Describe what happened (Required)"
+                reason={incidentReason}
+                onChangeReason={setIncidentReason}
+                onDismiss={() => setIncidentModalVisible(false)}
+                onConfirm={handleSubmitIncident}
+                isLoading={submittingIncident}
+                confirmText="Report Incident"
+                dismissText="Cancel"
+                confirmBtnColor={COLORS.AMBER_600}
+                maxLength={1000}
+            />
+
+            <ConfirmationModal
+                visible={confirmModalConfig.visible}
+                title={
+                    confirmModalConfig.type === 'collect_cash'
+                        ? 'Confirm Cash Collection'
+                        : 'Decline Assigned Task?'
+                }
+                message={
+                    confirmModalConfig.type === 'collect_cash'
+                        ? confirmModalConfig.codAmount !== null && confirmModalConfig.codAmount !== undefined
+                            ? `Confirm that you have collected ₹${confirmModalConfig.codAmount} cash from the customer. This cannot be undone.`
+                            : 'Confirm that you have collected the COD cash from the customer. This cannot be undone.'
+                        : 'Are you sure you want to decline this task? It will be unassigned and Admin will be notified.'
+                }
+                confirmText={
+                    confirmModalConfig.type === 'collect_cash' ? 'Yes, Cash Collected' : 'Decline Task'
+                }
+                cancelText="Cancel"
+                variant={confirmModalConfig.type === 'collect_cash' ? 'success' : 'danger'}
+                loading={updatingRiderAction || collectingCash}
+                onConfirm={async () => {
+                    const actionType = confirmModalConfig.type;
+                    const taskType = confirmModalConfig.taskType;
+                    if (actionType === 'collect_cash') {
+                        await handleCollectCash();
+                    } else if (actionType === 'decline_task' && taskType) {
+                        await handleRiderRespond(taskType, 'declined');
+                    }
+                    setConfirmModalConfig({ visible: false, type: null });
+                }}
+                onCancel={() => {
+                    if (!updatingRiderAction && !collectingCash) {
+                        setConfirmModalConfig({ visible: false, type: null });
+                    }
+                }}
             />
         </SafeAreaView>
     );

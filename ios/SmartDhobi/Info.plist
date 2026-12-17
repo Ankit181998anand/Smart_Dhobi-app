@@ -31,8 +31,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>GoogleMapsApiKey</key>
+	<string>AIzaSyA3KeP9HkBCiQ88Y7UZ4cqP5T-Bl5jb2yo</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<string>SmartDhobi needs your location to find nearby laundry partners, pick your pickup address, and show live order tracking.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>SmartDhobi uses background location during active rider pickup and delivery trips so customers can track their order.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIAppFonts</key>
@@ -48,6 +52,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
+		<string>location</string>
 		<string>remote-notification</string>
 	</array>
 	<key>UILaunchStoryboardName</key>

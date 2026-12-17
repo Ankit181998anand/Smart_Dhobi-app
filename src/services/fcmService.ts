@@ -3,8 +3,25 @@ import notifee, {
     EventType,
     Event,
 } from '@notifee/react-native';
-import messaging, { FirebaseMessagingTypes } from '@react-native-firebase/messaging';
+import { getApp } from '@react-native-firebase/app';
+import {
+    AuthorizationStatus,
+    deleteToken,
+    FirebaseMessagingTypes,
+    getInitialNotification,
+    getMessaging,
+    getToken,
+    isDeviceRegisteredForRemoteMessages,
+    onMessage,
+    onNotificationOpenedApp,
+    onTokenRefresh,
+    registerDeviceForRemoteMessages,
+    requestPermission,
+    setBackgroundMessageHandler,
+} from '@react-native-firebase/messaging';
 import { PermissionsAndroid, Platform } from 'react-native';
+
+const getMessagingInstance = () => getMessaging(getApp());
 import { notificationService } from './notificationService';
 import { showToastInfo } from '../utils/toast';
 import { navigationRef } from '../navigations/AppNavigator';
@@ -187,10 +204,10 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
             return true;
         }
 
-        const authStatus = await messaging().requestPermission();
+        const authStatus = await requestPermission(getMessagingInstance());
         const enabled =
-            authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
-            authStatus === messaging.AuthorizationStatus.PROVISIONAL;
+            authStatus === AuthorizationStatus.AUTHORIZED ||
+            authStatus === AuthorizationStatus.PROVISIONAL;
 
         const notifeeSettings = await notifee.requestPermission();
         return enabled || notifeeSettings.authorizationStatus >= 1;
@@ -296,10 +313,12 @@ export const getAndRegisterFCMToken = async (explicitToken?: string): Promise<st
             return null;
         }
 
+        const messagingInstance = getMessagingInstance();
+
         if (Platform.OS === 'ios') {
             try {
-                if (!messaging().isDeviceRegisteredForRemoteMessages) {
-                    await messaging().registerDeviceForRemoteMessages();
+                if (!isDeviceRegisteredForRemoteMessages(messagingInstance)) {
+                    await registerDeviceForRemoteMessages(messagingInstance);
                 }
             } catch (apnsErr: any) {
                 console.log('[FCM] iOS APNs registration notice (e.g. simulator without APNs):', apnsErr?.message || apnsErr);
@@ -308,7 +327,7 @@ export const getAndRegisterFCMToken = async (explicitToken?: string): Promise<st
 
         let fcmToken: string | null = null;
         try {
-            fcmToken = await messaging().getToken();
+            fcmToken = await getToken(messagingInstance);
         } catch (tokenErr: any) {
             console.log('[FCM] Could not retrieve FCM token on device:', tokenErr?.message || tokenErr);
             return null;
@@ -358,7 +377,7 @@ export const clearFCMToken = async (customToken?: string): Promise<void> => {
 
         // 1. Delete token from Firebase client so Google FCM servers revoke this device token
         tasks.push(
-            messaging().deleteToken()
+            deleteToken(getMessagingInstance())
                 .then(() => console.log('[Notification] FCM token deleted from Firebase client'))
                 .catch((delErr: any) => console.log('[Notification] Firebase deleteToken notice:', delErr?.message || delErr))
         );
@@ -381,7 +400,7 @@ export const clearFCMToken = async (customToken?: string): Promise<void> => {
 
 export const checkInitialNotification = async () => {
     try {
-        const initialFCM = await messaging().getInitialNotification().catch(() => null);
+        const initialFCM = await getInitialNotification(getMessagingInstance()).catch(() => null);
         const initialNotifee = await notifee.getInitialNotification().catch(() => null);
 
         const data = initialNotifee?.notification?.data || initialFCM?.data;
@@ -413,7 +432,9 @@ export const setupFCMListeners = () => {
     createNotificationChannel();
     checkInitialNotification();
 
-    unsubscribeForeground = messaging().onMessage(async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
+    const messagingInstance = getMessagingInstance();
+
+    unsubscribeForeground = onMessage(messagingInstance, async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
         if (!isNotificationForCurrentSession(remoteMessage)) {
             return;
         }
@@ -437,7 +458,7 @@ export const setupFCMListeners = () => {
         });
     });
 
-    unsubscribeTokenRefresh = messaging().onTokenRefresh(async (newToken: string) => {
+    unsubscribeTokenRefresh = onTokenRefresh(messagingInstance, async (newToken: string) => {
         try {
             const { store } = require('../redux/store');
             const userToken = store?.getState()?.auth?.token;
@@ -450,7 +471,7 @@ export const setupFCMListeners = () => {
         }
     });
 
-    unsubscribeNotificationOpenedApp = messaging().onNotificationOpenedApp((remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
+    unsubscribeNotificationOpenedApp = onNotificationOpenedApp(messagingInstance, (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
         handleNotificationClick(remoteMessage?.data);
     });
 
@@ -537,7 +558,7 @@ try {
 }
 
 try {
-    messaging().setBackgroundMessageHandler(async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
+    setBackgroundMessageHandler(getMessagingInstance(), async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
         if (!isNotificationForCurrentSession(remoteMessage)) {
             return;
         }

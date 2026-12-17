@@ -28,7 +28,8 @@ import GradientButton from "../../../../components/GradientButton";
 import { riderService } from "../../../../services/riderService";
 import { Provider, Analytics, Service, RiderAnalytics, RiderProfile, RiderTask } from "../../../../types";
 import { showToastError, showToastSuccess, showToastWarning } from "../../../../utils/toast";
-import RiderTaskCard, { getNextRiderStatus } from "../../../../components/RiderTaskCard";
+import RiderTaskCard, { getNextRiderStatus, classifyRiderTask, sortRiderTasks } from "../../../../components/RiderTaskCard";
+import { socketService } from "../../../../services/socketService";
 import { getActiveDutyColor, getSettlementStatusColor } from "../../../../utils/statusColors";
 
 import NoConnectionView from "../../../../components/NoConnectionView";
@@ -105,7 +106,7 @@ const DashBoardScreen: React.FC<DashBoardScreenProps> = ({ route, navigation }) 
                 const [analyticsRes, profileRes, tasksRes] = await Promise.all([
                     riderService.getAnalytics().catch(err => { console.log("[RIDER ANALYTICS ERROR]", err); return null; }),
                     riderService.getProfile(riderId).catch(err => { console.log("[RIDER PROFILE ERROR]", err); return null; }),
-                    riderService.getTasks('all').catch(err => { console.log("[RIDER TASKS ERROR]", err); return null; })
+                    riderService.getTasks(undefined, { page: 1, limit: 20 }).catch(err => { console.log("[RIDER TASKS ERROR]", err); return null; })
                 ]);
                 if (analyticsRes?.data) setRiderAnalytics(analyticsRes.data);
                 if (profileRes?.data) setRiderProfile(profileRes.data);
@@ -173,12 +174,31 @@ const DashBoardScreen: React.FC<DashBoardScreenProps> = ({ route, navigation }) 
                 try {
                     const rangeKm = 5;
                     console.log("[DASHBOARD] Fetching nearby dhobis from API: lat=", latitude, "long=", longitude, "city=", detailed.city, "range=", rangeKm);
-                    await providerService.getNearby({
+                    const nearbyRes = await providerService.getNearby({
                         lat: latitude,
                         long: longitude,
                         city: detailed.city,
                         range: rangeKm,
                     });
+                    const nearbyLocations = nearbyRes?.data?.locations;
+                    if (Array.isArray(nearbyLocations) && nearbyLocations.length > 0) {
+                        setProviders((prev) => {
+                            if (prev.length > 0) return prev;
+                            return nearbyLocations.map((loc: any) => ({
+                                _id: loc.id || loc._id,
+                                name: loc.name,
+                                email: '',
+                                mobile: '',
+                                address: loc.address,
+                                location: {
+                                    type: 'Point',
+                                    coordinates: [loc.longitude, loc.latitude],
+                                },
+                                rating: loc.rating ?? 0,
+                                services: loc.services || [],
+                            }));
+                        });
+                    }
                 } catch (nearbyErr) {
                     console.log("[DASHBOARD] getNearby API error:", nearbyErr);
                 }
@@ -217,6 +237,14 @@ const DashBoardScreen: React.FC<DashBoardScreenProps> = ({ route, navigation }) 
             fetchData();
         }
     }, [isFocused, fetchData]);
+
+    useEffect(() => {
+        if (!isFocused || type !== 'rider') return;
+        const unsubscribe = socketService.onNotification(() => {
+            fetchData();
+        });
+        return unsubscribe;
+    }, [isFocused, type, fetchData]);
 
     const onRefresh = () => {
         setRefreshing(true);
@@ -561,22 +589,39 @@ const DashBoardScreen: React.FC<DashBoardScreenProps> = ({ route, navigation }) 
                 </View>
 
                 <View style={{ marginTop: 6 }}>
-                    {riderPendingTasks.length > 0 ? (
-                        riderPendingTasks.slice(0, 10).map((item, idx) => (
+                    {(() => {
+                        const sortedTasks = sortRiderTasks(riderPendingTasks);
+                        const openTasks = sortedTasks.filter((t) => {
+                            const b = classifyRiderTask(t);
+                            return b === 'pending' || b === 'active';
+                        });
+                        const displayedTasks = (openTasks.length > 0 ? openTasks : sortedTasks).slice(0, 10);
+
+                        if (displayedTasks.length === 0) {
+                            return (
+                                <View style={{ padding: 16, alignItems: 'center', backgroundColor: COLORS.WHITE, borderRadius: 12, borderWidth: 1, borderColor: COLORS.BORDER_LIGHT }}>
+                                    <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_500 }}>No tasks assigned right now.</Text>
+                                </View>
+                            );
+                        }
+
+                        return displayedTasks.map((item, idx) => (
                             <RiderTaskCard
                                 key={`${item.orderId}_${item.taskType}_${idx}`}
                                 task={item}
                                 onRespond={handleRespondRiderTask}
                                 onAdvanceStatus={handleAdvanceRiderStatus}
                                 actionLoadingId={actionLoadingId}
-                                onPressCard={() => navigation.navigate('OrderDetails', { orderId: item.orderId, initialOrder: item as any })}
+                                onPressCard={() =>
+                                    navigation.navigate('OrderDetails', {
+                                        orderId: item.orderId,
+                                        initialOrder: item as any,
+                                        initialTaskType: item.taskType,
+                                    })
+                                }
                             />
-                        ))
-                    ) : (
-                        <View style={{ padding: 16, alignItems: 'center', backgroundColor: COLORS.WHITE, borderRadius: 12, borderWidth: 1, borderColor: COLORS.BORDER_LIGHT }}>
-                            <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.GRAY_500 }}>No tasks assigned right now.</Text>
-                        </View>
-                    )}
+                        ));
+                    })()}
                 </View>
             </View>
         </ScrollView>

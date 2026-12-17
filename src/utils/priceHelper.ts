@@ -152,6 +152,11 @@ const CATEGORY_DEFAULT_PRICE: Record<string, number> = {
 
 export const enrichOrderWithPrices = async (order: any, userRole?: string): Promise<any> => {
     if (!order) return order;
+    // Guide Sections 2.2 & 4.5: Rider detail hides financial totals and per-service prices;
+    // never derive the amount to collect from service prices on the rider device.
+    if (userRole === 'rider') {
+        return order;
+    }
 
     const clonedOrder = { ...order };
     const servicesList = clonedOrder.services || clonedOrder.items;

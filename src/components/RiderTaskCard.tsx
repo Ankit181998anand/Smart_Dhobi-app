@@ -5,7 +5,7 @@ import { SVG_ICON } from "../assets/Svg/svgIcon";
 import COLORS, { FONT_FAMILY_EXTRABOLD, FONT_FAMILY_MEDIUM, FONT_FAMILY_SEMIBOLD } from "../utils/constant";
 import { RiderTask } from "../types";
 import moment from "moment";
-import { getRiderTaskStatusColor, getRiderResponseColor } from "../utils/statusColors";
+import { getRiderTaskStatusColor, getRiderResponseColor, getOrderStatusColor } from "../utils/statusColors";
 
 interface RiderTaskCardProps {
     task: RiderTask;
@@ -14,6 +14,41 @@ interface RiderTaskCardProps {
     actionLoadingId?: string | null;
     onPressCard?: () => void;
 }
+
+export type RiderTaskBucket = 'pending' | 'active' | 'completed' | 'declined';
+
+export const classifyRiderTask = (task: RiderTask): RiderTaskBucket => {
+    const s = (task.status || '').toLowerCase().trim();
+    const resp = (task.response || '').toLowerCase().trim();
+    const orderStatus = (task.orderStatus || '').toLowerCase().trim();
+
+    if (resp === 'declined' || orderStatus === 'cancelled' || orderStatus === 'rejected') {
+        return 'declined';
+    }
+    if (['dropped_at_dhobi', 'delivered', 'completed'].includes(s) || orderStatus === 'completed') {
+        return 'completed';
+    }
+    if (resp === 'pending') {
+        return 'pending';
+    }
+    return 'active';
+};
+
+export const sortRiderTasks = (tasks: RiderTask[]): RiderTask[] => {
+    const bucketRank: Record<RiderTaskBucket, number> = {
+        pending: 0,
+        active: 1,
+        completed: 2,
+        declined: 3,
+    };
+    return [...tasks].sort((a, b) => {
+        const rankDiff = bucketRank[classifyRiderTask(a)] - bucketRank[classifyRiderTask(b)];
+        if (rankDiff !== 0) return rankDiff;
+        const timeA = new Date(a.assignedAt || a.respondedAt || a.scheduledAt || 0).getTime();
+        const timeB = new Date(b.assignedAt || b.respondedAt || b.scheduledAt || 0).getTime();
+        return timeB - timeA;
+    });
+};
 
 export const getNextRiderStatus = (task: { taskType: string; status: string }): { nextStatus: string; label: string } | null => {
     const s = (task.status || '').toLowerCase().trim();
@@ -35,20 +70,33 @@ const RiderTaskCard: React.FC<RiderTaskCardProps> = ({
     onPressCard,
 }) => {
     const isPickup = task.taskType === 'pickup';
-    const contactName = isPickup
-        ? (task.customerName || task.userName || task.name || task.dhobiName || '')
-        : (task.dhobiName || task.customerName || task.userName || task.name || '');
-    const contactPhone = isPickup
-        ? (task.customerMobile || task.userMobile || task.mobile || task.phone || task.dhobiMobile || '')
-        : (task.dhobiMobile || task.customerMobile || task.userMobile || task.mobile || task.phone || '');
+    const customerName = task.customerName || task.userName || task.name || '';
+    const customerPhone = task.customerMobile || task.userMobile || task.mobile || task.phone || '';
+    const dhobiName = task.dhobiName || '';
+    const dhobiPhone = task.dhobiMobile || '';
+
+    const fromPartyRole = isPickup ? 'FROM · CUSTOMER' : 'FROM · DHOBI';
+    const fromPartyName = isPickup ? customerName : dhobiName;
+    const fromPartyPhone = isPickup ? customerPhone : dhobiPhone;
+
+    const toPartyRole = isPickup ? 'TO · DHOBI' : 'TO · CUSTOMER';
+    const toPartyName = isPickup ? dhobiName : customerName;
+    const toPartyPhone = isPickup ? dhobiPhone : customerPhone;
+
     const nextObj = getNextRiderStatus(task);
     const statusLower = (task.status || '').toLowerCase().trim();
-    const isCompleted = statusLower === 'dropped_at_dhobi' || statusLower === 'delivered' || statusLower === 'completed';
+    const orderStatusLower = (task.orderStatus || '').toLowerCase().trim();
+    const isOrderCancelled = orderStatusLower === 'cancelled' || orderStatusLower === 'rejected';
+    const isCompleted = !isOrderCancelled && (statusLower === 'dropped_at_dhobi' || statusLower === 'delivered' || statusLower === 'completed');
     const completedTime = (task as any).deliveredAt || (task as any).droppedAt || (task as any).completedAt || (task as any).updatedAt || task.respondedAt || task.assignedAt;
     const scheduledTime = task.scheduledAt || (isPickup ? task.pickupTime : task.deliveryTime);
 
-    const isPendingResponse = task.response === 'pending';
+    const isPendingResponse = !isOrderCancelled && task.response === 'pending';
     const isDeclined = task.response === 'declined';
+    const isDeliveryWaitingReady =
+        !isPickup && !isOrderCancelled && !isPendingResponse && !isDeclined && statusLower === 'assigned' && orderStatusLower !== 'ready';
+    const isPickupWaitingDhobiWash =
+        isPickup && isCompleted && ['accepted', 'picked_up', 'dropped_at_dhobi'].includes(orderStatusLower);
 
     return (
         <TouchableOpacity
@@ -60,33 +108,89 @@ const RiderTaskCard: React.FC<RiderTaskCardProps> = ({
                 <View style={styles.headerLeft}>
                     <View style={[styles.typeBadge, { backgroundColor: isPickup ? COLORS.BLUE_100 : COLORS.PURPLE_100 }]}>
                         <Text style={[styles.typeBadgeText, { color: isPickup ? COLORS.BLUE_800 : COLORS.PURPLE_800 }]}>
-                            {task.taskType.toUpperCase()}
+                            {isPickup ? 'PICKUP LEG' : 'DELIVERY LEG'}
                         </Text>
                     </View>
                     <Text style={styles.orderCode} numberOfLines={1}>#{task.orderCode || task.orderId}</Text>
                 </View>
 
                 {(() => {
-                    const taskColor = getRiderTaskStatusColor(task.status);
+                    const badgeColor = isOrderCancelled
+                        ? getOrderStatusColor(task.orderStatus)
+                        : getRiderTaskStatusColor(task.status);
+                    const badgeLabel = isOrderCancelled
+                        ? `ORDER ${(task.orderStatus || 'cancelled').replace(/_/g, ' ').toUpperCase()}`
+                        : task.status.replace(/_/g, ' ').toUpperCase();
                     return (
-                        <View style={[styles.statusBadge, { backgroundColor: taskColor.background, borderColor: taskColor.border || taskColor.background, borderWidth: 1 }]}>
-                            <Text style={[styles.statusBadgeText, { color: taskColor.text }]}>
-                                {task.status.replace(/_/g, ' ').toUpperCase()}
+                        <View style={[styles.statusBadge, { backgroundColor: badgeColor.background, borderColor: badgeColor.border || badgeColor.background, borderWidth: 1 }]}>
+                            <Text style={[styles.statusBadgeText, { color: badgeColor.text }]}>
+                                {badgeLabel}
                             </Text>
                         </View>
                     );
                 })()}
             </View>
 
+            <View style={styles.metaStripRow}>
+                {task.orderStatus ? (
+                    <View style={styles.metaChip}>
+                        <Text style={styles.metaChipText}>Order: {task.orderStatus.replace(/_/g, ' ').toUpperCase()}</Text>
+                    </View>
+                ) : null}
+                {typeof task.itemCount === 'number' && task.itemCount > 0 ? (
+                    <View style={styles.metaChip}>
+                        <Text style={styles.metaChipText}>
+                            {task.itemCount} {task.itemCount === 1 ? 'item' : 'items'}
+                        </Text>
+                    </View>
+                ) : null}
+                {isOrderCancelled && task.status ? (
+                    <View style={styles.metaChip}>
+                        <Text style={styles.metaChipText}>Leg: {task.status.replace(/_/g, ' ').toUpperCase()}</Text>
+                    </View>
+                ) : null}
+            </View>
+
             <View style={styles.divider} />
 
             <View style={styles.routeContainer}>
-                <View style={styles.routeRow}>
-                    <Text style={styles.routeLabel}>FROM:</Text>
+                <View style={styles.stopBlock}>
+                    <View style={styles.stopHeaderRow}>
+                        <Text style={styles.stopRoleLabel}>{fromPartyRole}</Text>
+                        {fromPartyName ? (
+                            <Text style={styles.stopPartyName} numberOfLines={1}>{fromPartyName}</Text>
+                        ) : null}
+                        {fromPartyPhone ? (
+                            <TouchableOpacity
+                                onPress={() => Linking.openURL(`tel:${fromPartyPhone}`)}
+                                style={styles.inlineCallBtn}
+                                activeOpacity={0.7}
+                            >
+                                <SvgXml xml={SVG_ICON.Call_Icon(COLORS.PURPLE_600)} width={11} height={11} />
+                                <Text style={styles.inlineCallText}>{fromPartyPhone}</Text>
+                            </TouchableOpacity>
+                        ) : null}
+                    </View>
                     <Text style={styles.routeText} numberOfLines={2}>{task.from || 'N/A'}</Text>
                 </View>
-                <View style={styles.routeRow}>
-                    <Text style={styles.routeLabel}>TO:</Text>
+
+                <View style={styles.stopBlock}>
+                    <View style={styles.stopHeaderRow}>
+                        <Text style={styles.stopRoleLabel}>{toPartyRole}</Text>
+                        {toPartyName ? (
+                            <Text style={styles.stopPartyName} numberOfLines={1}>{toPartyName}</Text>
+                        ) : null}
+                        {toPartyPhone ? (
+                            <TouchableOpacity
+                                onPress={() => Linking.openURL(`tel:${toPartyPhone}`)}
+                                style={styles.inlineCallBtn}
+                                activeOpacity={0.7}
+                            >
+                                <SvgXml xml={SVG_ICON.Call_Icon(COLORS.PURPLE_600)} width={11} height={11} />
+                                <Text style={styles.inlineCallText}>{toPartyPhone}</Text>
+                            </TouchableOpacity>
+                        ) : null}
+                    </View>
                     <Text style={styles.routeText} numberOfLines={2}>{task.to || 'N/A'}</Text>
                 </View>
             </View>
@@ -151,21 +255,22 @@ const RiderTaskCard: React.FC<RiderTaskCardProps> = ({
 
             <View style={styles.infoRow}>
                 <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={styles.infoTitle}>CONTACT</Text>
-                    <Text style={styles.infoName} numberOfLines={1}>{contactName || 'N/A'}</Text>
-                    {contactPhone ? (
-                        <TouchableOpacity
-                            onPress={() => Linking.openURL(`tel:${contactPhone}`)}
-                            style={styles.phoneRow}
-                            activeOpacity={0.7}
-                        >
-                            <SvgXml xml={SVG_ICON.Call_Icon(COLORS.PURPLE_600)} width={12} height={12} />
-                            <Text style={styles.phoneText}>{contactPhone}</Text>
-                        </TouchableOpacity>
-                    ) : null}
+                    <Text style={styles.infoTitle}>SCHEDULED</Text>
+                    <Text style={styles.infoDate}>
+                        {scheduledTime ? moment(scheduledTime).format('D MMM, hh:mm a') : 'N/A'}
+                    </Text>
                 </View>
 
-                {isCompleted ? (
+                {isOrderCancelled ? (
+                    <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={[styles.infoTitle, { color: COLORS.RED_600, fontFamily: FONT_FAMILY_EXTRABOLD }]}>
+                            ORDER STATUS
+                        </Text>
+                        <Text style={[styles.infoDate, { color: COLORS.RED_600, fontFamily: FONT_FAMILY_SEMIBOLD }]}>
+                            Cancelled
+                        </Text>
+                    </View>
+                ) : isCompleted ? (
                     <View style={{ alignItems: 'flex-end' }}>
                         <Text style={[styles.infoTitle, { color: COLORS.GREEN_700, fontFamily: FONT_FAMILY_EXTRABOLD }]}>
                             {isPickup ? 'DROPPED AT' : 'DELIVERED AT'}
@@ -175,17 +280,12 @@ const RiderTaskCard: React.FC<RiderTaskCardProps> = ({
                                 ? moment(completedTime).format('D MMM, hh:mm a')
                                 : (isPickup ? 'Dropped at Dhobi' : 'Delivered')}
                         </Text>
-                        {scheduledTime ? (
-                            <Text style={{ fontSize: 10, fontFamily: FONT_FAMILY_MEDIUM, color: COLORS.GRAY_500, marginTop: 1 }}>
-                                Scheduled: {moment(scheduledTime).format('D MMM, hh:mm a')}
-                            </Text>
-                        ) : null}
                     </View>
                 ) : (
                     <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={styles.infoTitle}>SCHEDULED</Text>
-                        <Text style={styles.infoDate}>
-                            {scheduledTime ? moment(scheduledTime).format('D MMM, hh:mm a') : 'N/A'}
+                        <Text style={styles.infoTitle}>RIDER RESPONSE</Text>
+                        <Text style={[styles.infoDate, { textTransform: 'capitalize' }]}>
+                            {task.response || 'pending'}
                         </Text>
                     </View>
                 )}
@@ -193,7 +293,13 @@ const RiderTaskCard: React.FC<RiderTaskCardProps> = ({
 
             <View style={styles.divider} />
 
-            {isPendingResponse ? (
+            {isOrderCancelled ? (
+                <View style={[styles.declinedBanner, { backgroundColor: getOrderStatusColor('cancelled').background, borderColor: getOrderStatusColor('cancelled').border, borderWidth: 1 }]}>
+                    <Text style={[styles.declinedText, { color: getOrderStatusColor('cancelled').text }]}>
+                        Order Cancelled{statusLower === 'dropped_at_dhobi' ? ' · Pickup was dropped at Dhobi' : statusLower === 'delivered' ? ' · Leg was marked delivered' : ''}
+                    </Text>
+                </View>
+            ) : isPendingResponse ? (
                 <View style={styles.pendingActionBanner}>
                     <SvgXml xml={SVG_ICON.clock_Icon(COLORS.AMBER_600)} width={14} height={14} />
                     <Text style={styles.pendingActionText}>Response Pending • Tap to view & respond</Text>
@@ -208,11 +314,19 @@ const RiderTaskCard: React.FC<RiderTaskCardProps> = ({
                     <View style={styles.completedLeft}>
                         <SvgXml xml={SVG_ICON.Check_Circle(COLORS.GREEN_800)} width={16} height={16} />
                         <Text style={styles.completedText}>
-                            {isPickup
-                                ? 'Pickup Completed · Dropped at Dhobi'
-                                : 'Delivery Completed to Customer'}
+                            {isPickupWaitingDhobiWash
+                                ? 'Pickup Dropped · Waiting for Dhobi to process'
+                                : isPickup
+                                    ? 'Pickup Completed · Dropped at Dhobi'
+                                    : 'Delivery Completed to Customer'}
                         </Text>
                     </View>
+                </View>
+            ) : isDeliveryWaitingReady ? (
+                <View style={styles.pendingActionBanner}>
+                    <SvgXml xml={SVG_ICON.clock_Icon(COLORS.AMBER_600)} width={14} height={14} />
+                    <Text style={styles.pendingActionText}>Waiting for Dhobi to mark Ready for Delivery</Text>
+                    <SvgXml xml={SVG_ICON.arrow_Right(COLORS.AMBER_600)} width={10} height={10} />
                 </View>
             ) : nextObj ? (
                 <View style={styles.taskFooterRow}>
@@ -249,6 +363,24 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
+    },
+    metaStripRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 6,
+        marginTop: 8,
+    },
+    metaChip: {
+        backgroundColor: COLORS.GRAY_100,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 6,
+    },
+    metaChipText: {
+        fontSize: 10,
+        fontFamily: FONT_FAMILY_SEMIBOLD,
+        color: COLORS.GRAY_700,
     },
     headerLeft: {
         flexDirection: 'row',
@@ -287,23 +419,48 @@ const styles = StyleSheet.create({
         marginVertical: 8,
     },
     routeContainer: {
+        gap: 10,
+    },
+    stopBlock: {
+        gap: 3,
+    },
+    stopHeaderRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
         gap: 6,
     },
-    routeRow: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
+    stopRoleLabel: {
+        fontSize: 10,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
+        color: COLORS.GRAY_500,
+        letterSpacing: 0.3,
     },
-    routeLabel: {
-        fontSize: 11,
+    stopPartyName: {
+        fontSize: 12,
         fontFamily: FONT_FAMILY_SEMIBOLD,
-        color: COLORS.GRAY_400,
-        width: 45,
+        color: COLORS.BLACK,
+        flexShrink: 1,
+    },
+    inlineCallBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: COLORS.PURPLE_50,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 6,
+        gap: 3,
+    },
+    inlineCallText: {
+        fontSize: 10,
+        fontFamily: FONT_FAMILY_SEMIBOLD,
+        color: COLORS.PURPLE_700,
     },
     routeText: {
         fontSize: 12,
         fontFamily: FONT_FAMILY_MEDIUM,
-        color: COLORS.BLACK,
-        flex: 1,
+        color: COLORS.GRAY_700,
+        lineHeight: 16,
     },
     infoRow: {
         flexDirection: 'row',

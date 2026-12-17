@@ -18,6 +18,8 @@ import { getDetailedAddressFromCoordinates, requestAndFetchLocation, openSetting
 import { providerService } from "../../../services/providerService";
 import { categoryService, Category, Subcategory } from "../../../services/categoryService";
 import { showValidationToast } from '../../../utils/toast';
+import { useUIStore } from "../../../store/useUIStore";
+import ConfirmationModal from "../../../components/ConfirmationModal";
 
 type Service = { category?: string; name: string; price: string };
 
@@ -59,9 +61,27 @@ const StepObserver = ({ step, onEnterStep2, setFieldValue }: StepObserverProps) 
     }, [step, onEnterStep2, setFieldValue]);
     return null;
 };
+
+const DhobiMapPickerObserver = ({ setFieldValue }: { setFieldValue: (field: string, value: any) => void }) => {
+    const mapPickerResult = useUIStore((state) => state.mapPickerResult);
+    const clearMapPickerResult = useUIStore((state) => state.clearMapPickerResult);
+
+    useEffect(() => {
+        if (mapPickerResult?.targetKey === 'dhobi_register') {
+            setFieldValue('address', mapPickerResult.address);
+            setFieldValue('serviceArea', mapPickerResult.city || mapPickerResult.address);
+            setFieldValue('latitude', mapPickerResult.latitude);
+            setFieldValue('longitude', mapPickerResult.longitude);
+            clearMapPickerResult();
+        }
+    }, [mapPickerResult, clearMapPickerResult, setFieldValue]);
+
+    return null;
+};
 const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) => {
     const isFocused = useIsFocused();
     const insets = useSafeAreaInsets();
+    const [settingsAlertVisible, setSettingsAlertVisible] = useState(false);
 
     useEffect(() => {
         if (isFocused) {
@@ -267,14 +287,7 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                         [{ text: 'OK' }]
                     );
                 } else if (result.error === 'PERMISSION_BLOCKED') {
-                    Alert.alert(
-                        'Permission Blocked',
-                        'Location permission has been permanently denied. Please enable it in the app settings to use this feature.',
-                        [
-                            { text: 'Cancel', style: 'cancel' },
-                            { text: 'Open Settings', onPress: () => openSettings() }
-                        ]
-                    );
+                    setSettingsAlertVisible(true);
                 } else {
                     Alert.alert('Error', 'Unable to fetch your current location. Please enter it manually.');
                 }
@@ -407,6 +420,7 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
 
                             return (
                                 <View>
+                                    <DhobiMapPickerObserver setFieldValue={setFieldValue} />
                                     <StepObserver
                                         step={step}
                                         setFieldValue={setFieldValue}
@@ -538,6 +552,28 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                                                     <SvgXml xml={SVG_ICON.Location_Icon(COLORS.PURPLE_600)} width={18} height={18} style={{ marginRight: 8 }} />
                                                     <Text style={[styles.addBtnText, { color: COLORS.PURPLE_600, fontFamily: FONT_FAMILY_SEMIBOLD }]}>
                                                         {locLoading ? 'Detecting Location...' : 'Use My Current Location'}
+                                                    </Text>
+                                                </View>
+                                            </TouchableOpacity>
+
+                                            <TouchableOpacity
+                                                style={[styles.addBtn, { width: '100%', backgroundColor: COLORS.INDIGO_50, borderWidth: 1, borderColor: COLORS.INDIGO_200, marginTop: 10 }]}
+                                                onPress={() =>
+                                                    navigation.navigate('MapAddressPicker', {
+                                                        targetKey: 'dhobi_register',
+                                                        title: 'Pick Shop Location',
+                                                        initialCoordinate:
+                                                            typeof values.latitude === 'number' && typeof values.longitude === 'number'
+                                                                ? { latitude: values.latitude, longitude: values.longitude }
+                                                                : null,
+                                                        initialAddress: values.address || values.serviceArea,
+                                                    })
+                                                }
+                                            >
+                                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                    <SvgXml xml={SVG_ICON.Location_Icon(COLORS.INDIGO_600)} width={18} height={18} style={{ marginRight: 8 }} />
+                                                    <Text style={[styles.addBtnText, { color: COLORS.INDIGO_600, fontFamily: FONT_FAMILY_SEMIBOLD }]}>
+                                                        Pick Shop Location on Google Map
                                                     </Text>
                                                 </View>
                                             </TouchableOpacity>
@@ -1161,6 +1197,20 @@ const DhobiRegistrationScreen = ({ navigation }: DhobiRegistrationScreenProps) =
                     </Formik>
                 </ScrollView>
             </KeyboardAvoidingView>
+
+            <ConfirmationModal
+                visible={settingsAlertVisible}
+                title="Permission Blocked"
+                message="Location permission has been permanently denied. Please enable it in the app settings to detect your location automatically."
+                confirmText="Open Settings"
+                cancelText="Cancel"
+                variant="warning"
+                onConfirm={() => {
+                    setSettingsAlertVisible(false);
+                    openSettings();
+                }}
+                onCancel={() => setSettingsAlertVisible(false)}
+            />
         </SafeAreaView>
     );
 };

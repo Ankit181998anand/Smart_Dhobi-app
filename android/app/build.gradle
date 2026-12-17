@@ -23,8 +23,11 @@ android {
         applicationId "com.smartdhobi"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-      versionCode 9
-    versionName "1.8"
+      versionCode 10
+    versionName "1.9"
+        manifestPlaceholders = [
+            GOOGLE_MAPS_API_KEY: project.findProperty('GOOGLE_MAPS_API_KEY') ?: ''
+        ]
     }
 
     signingConfigs {
@@ -67,5 +70,21 @@ dependencies {
         implementation("com.facebook.react:hermes-android")
     } else {
         implementation jscFlavor
+    }
+}
+
+// Ensure library codegen JNI directories exist before :app configures or builds CMake (e.g. after ./gradlew clean)
+gradle.projectsEvaluated {
+    def libraryCodegenTasks = rootProject.subprojects.findAll { sub ->
+        sub.path != project.path
+    }.collect { sub ->
+        sub.tasks.matching { it.name == "generateCodegenArtifactsFromSchema" }
+    }
+    tasks.matching {
+        it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake")
+    }.configureEach { cmakeTask ->
+        libraryCodegenTasks.each { taskSet ->
+            cmakeTask.dependsOn(taskSet)
+        }
     }
 }

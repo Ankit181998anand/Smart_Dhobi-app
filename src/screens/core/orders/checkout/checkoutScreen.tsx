@@ -27,6 +27,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import { getDetailedAddressFromCoordinates, requestAndFetchLocation } from '../../../../utils/locationHelper';
 import { addressService } from '../../../../services/addressService';
 import { SavedAddress } from '../../../../types';
+import { useUIStore } from '../../../../store/useUIStore';
 import RazorpayCheckout from 'react-native-razorpay';
 import InputField from '../../../../components/InputField';
 import moment from 'moment';
@@ -77,6 +78,24 @@ const CheckoutScreen = () => {
     const [datePickerTarget, setDatePickerTarget] = useState<'pickup' | 'delivery' | null>(null);
     const [currentMonth, setCurrentMonth] = useState<moment.Moment>(moment());
     const [loadingLocation, setLoadingLocation] = useState<boolean>(false);
+    const mapPickerResult = useUIStore((state) => state.mapPickerResult);
+    const clearMapPickerResult = useUIStore((state) => state.clearMapPickerResult);
+
+    useEffect(() => {
+        if (mapPickerResult?.targetKey === 'checkout') {
+            setSelectedAddressId(null);
+            setPickupCoords([mapPickerResult.longitude, mapPickerResult.latitude]);
+            setPickupAddress(cleanAddressText(mapPickerResult.address));
+            clearMapPickerResult();
+        }
+    }, [mapPickerResult, clearMapPickerResult]);
+    const [pendingDraftOrderCode, setPendingDraftOrderCode] = useState<string | null>(null);
+    const [pendingVerifyPayload, setPendingVerifyPayload] = useState<{
+        orderId: string;
+        razorpayOrderId: string;
+        razorpayPaymentId: string;
+        razorpaySignature: string;
+    } | null>(null);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState<'online' | 'cod'>('online');
     const [deliveryNotes, setDeliveryNotes] = useState('');
@@ -262,54 +281,62 @@ const CheckoutScreen = () => {
             const deliveryTimeISO = buildISOString(selectedDeliveryDate, selectedDeliverySlot || 'Noon');
 
             const formattedServices = items.map((i: any) => ({
-                serviceId: i.serviceId || i._id || i.id || '',
-                _id: i._id || i.serviceId || i.id || '',
                 name: String(i.name || '').trim(),
                 quantity: Number(i.quantity) || 1,
                 price: Number(i.price) || 0
             }));
 
-            const effectiveUserId = (user as any)?._id || (user as any)?.id || '';
+            // Guide Section 4.5: Backend computes immutable price snapshots & supplies Dhobi delivery address.
             const orderPayload = {
-                userId: effectiveUserId,
-                customerId: effectiveUserId,
-                providerId: providerId,
-                dhobiId: providerId,
-                items: formattedServices,
+                providerId,
                 services: formattedServices,
                 pickupAddress: cleanedPickup,
                 pickupLocation: {
                     type: 'Point',
                     coordinates: finalPickupCoords
                 },
-                pickupDate: selectedPickupDate,
-                pickupSlot: selectedPickupSlot || 'Morning',
-                deliveryDate: selectedDeliveryDate,
-                deliverySlot: selectedDeliverySlot || 'Noon',
                 pickupTime: pickupTimeISO,
                 deliveryTime: deliveryTimeISO,
-                totalAmount: total,
                 amount: total,
-                totalPrice: total,
-                subtotal: subtotal,
-                paymentMethod: paymentMethod,
-                paymentType: paymentMethod,
-                isPartialPayment: false,
-                status: 'pending',
-                paymentStatus: 'pending',
+                paymentMethod,
                 ...(deliveryNotes.trim() ? { deliveryNotes: deliveryNotes.trim().slice(0, 1000) } : {}),
             };
 
-            console.log("[CHECKOUT] Complete Exhaustive Order Payload:", JSON.stringify(orderPayload, null, 2));
+            console.log("[CHECKOUT] Order Payload:", JSON.stringify(orderPayload, null, 2));
 
-            const createResponse = await orderService.create(orderPayload);
-            if (!createResponse.success) throw new Error(createResponse.message || "Failed to create order");
+            // If we already have a pending verification payload from an interrupted verify call, retry with exact 4 fields first (Guide Section 12.1)
+            if (paymentMethod === 'online' && pendingVerifyPayload) {
+                try {
+                    const retryVerify = await orderService.verifyPayment(pendingVerifyPayload);
+                    if (retryVerify?.success) {
+                        setPendingVerifyPayload(null);
+                        setPendingDraftOrderCode(null);
+                        setShowSuccessModal(true);
+                        return;
+                    }
+                } catch {}
+            }
 
-            const platformOrderId = createResponse.data?.orderId || (createResponse.data as any)?._id || (createResponse as any)?.orderId;
+            let platformOrderId = paymentMethod === 'online' ? pendingDraftOrderCode : null;
 
-            if (paymentMethod === 'cod') {
-                setShowSuccessModal(true);
-                return;
+            if (!platformOrderId) {
+                const createResponse = await orderService.create(orderPayload);
+                if (!createResponse.success) throw new Error(createResponse.message || "Failed to create order");
+
+                platformOrderId = createResponse.data?.orderId || (createResponse as any)?.orderId || null;
+
+                if (paymentMethod === 'cod') {
+                    setShowSuccessModal(true);
+                    return;
+                }
+
+                if (platformOrderId) {
+                    setPendingDraftOrderCode(platformOrderId);
+                }
+            }
+
+            if (!platformOrderId) {
+                throw new Error("Missing order code for payment initiation");
             }
 
             showMessage({
@@ -340,38 +367,39 @@ const CheckoutScreen = () => {
                 theme: { color: COLORS.PURPLE_600 }
             };
 
-            const rawOrderId = createResponse.data?._id || (createResponse.data as any)?.orderId || platformOrderId;
-
             RazorpayCheckout.open(options).then(async (data: any) => {
+                const verifyPayload = {
+                    orderId: platformOrderId!,
+                    razorpayOrderId: data.razorpay_order_id,
+                    razorpayPaymentId: data.razorpay_payment_id,
+                    razorpaySignature: data.razorpay_signature
+                };
+                setPendingVerifyPayload(verifyPayload);
+
                 try {
-                    const verifyResponse = await orderService.verifyPayment({
-                        orderId: platformOrderId,
-                        razorpayOrderId: data.razorpay_order_id,
-                        razorpayPaymentId: data.razorpay_payment_id,
-                        razorpaySignature: data.razorpay_signature
-                    });
+                    const verifyResponse = await orderService.verifyPayment(verifyPayload);
 
                     if (verifyResponse.success) {
+                        setPendingVerifyPayload(null);
+                        setPendingDraftOrderCode(null);
                         setShowSuccessModal(true);
                     } else {
-                        if (rawOrderId) {
-                            orderService.cancelOrder(rawOrderId).catch(() => { });
-                        }
-                        Alert.alert("Payment Verification Failed", "Payment verification could not be completed. Please contact support.");
+                        Alert.alert(
+                            "Payment Verification Pending",
+                            "Payment verification could not be confirmed yet. Tap Pay Online again to retry verification without creating a duplicate order."
+                        );
                     }
                 } catch (err: any) {
                     console.error("Payment verification error:", err);
-                    if (rawOrderId) {
-                        orderService.cancelOrder(rawOrderId).catch(() => { });
-                    }
-                    Alert.alert("Payment Error", err?.message || "Failed to verify payment with server.");
+                    Alert.alert(
+                        "Payment Verification Error",
+                        `${err?.response?.data?.message || err?.message || "Failed to verify payment with server."}\n\nYou can tap Pay Online again to safely retry verification.`
+                    );
                 }
             }).catch((error: any) => {
                 console.log("[RAZORPAY CANCELLED/FAILED]", error);
-                if (rawOrderId) {
-                    orderService.cancelOrder(rawOrderId).catch(() => { });
-                }
-                Alert.alert("Payment Cancelled", error?.description || "Payment process was cancelled.");
+                // Guide Sections 4.5 & 12.1: Online draft is NOT in Order collection yet; do not call cancelOrder.
+                Alert.alert("Payment Cancelled", error?.description || "Payment process was cancelled. Your checkout draft is preserved if you wish to retry.");
             });
 
         } catch (error: any) {
@@ -554,6 +582,24 @@ const CheckoutScreen = () => {
                                         <Text style={styles.clearNotesText}>Clear</Text>
                                     </TouchableOpacity>
                                 )}
+                                <TouchableOpacity
+                                    onPress={() =>
+                                        navigation.navigate('MapAddressPicker', {
+                                            targetKey: 'checkout',
+                                            title: 'Pick Pickup Location',
+                                            initialCoordinate:
+                                                pickupCoords && pickupCoords.length === 2
+                                                    ? { latitude: pickupCoords[1], longitude: pickupCoords[0] }
+                                                    : null,
+                                            initialAddress: pickupAddress,
+                                        })
+                                    }
+                                    style={styles.useCurrentBtn}
+                                    activeOpacity={0.7}
+                                >
+                                    <SvgXml xml={SVG_ICON.Location_Icon(COLORS.INDIGO_600)} width={12} height={12} />
+                                    <Text style={[styles.useCurrentText, { color: COLORS.INDIGO_600 }]}>Map</Text>
+                                </TouchableOpacity>
                                 <TouchableOpacity onPress={handleUseCurrent} style={styles.useCurrentBtn} activeOpacity={0.7}>
                                     <SvgXml xml={SVG_ICON.Location_Icon(COLORS.PURPLE_600)} width={12} height={12} />
                                     <Text style={styles.useCurrentText}>GPS</Text>

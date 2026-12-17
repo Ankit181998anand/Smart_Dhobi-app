@@ -13,7 +13,7 @@ export type RootStackParamList = {
     ForgotPassword: undefined;
     ResetPassword: { mobile?: string; email?: string; otp: string };
     MainTabs: NavigatorScreenParams<MainTabParamList> & { type: 'dhobi' | 'customer' | 'rider' };
-    OrderDetails: { orderId: string; initialOrder?: Order };
+    OrderDetails: { orderId: string; initialOrder?: Order; initialTaskType?: 'pickup' | 'delivery' };
     ProviderDetail: { providerId: string };
     AllVendors: undefined;
     Checkout: { providerId: string; items: OrderItem[]; selectedAddress?: string; selectedSavedAddress?: any };
@@ -21,6 +21,7 @@ export type RootStackParamList = {
     EditProfile: undefined;
     AddressList: { fromCheckout?: boolean; providerId?: string; items?: OrderItem[] };
     ChangePassword: undefined;
+    DeleteAccount: undefined;
     PrivacyPolicy: undefined;
     TermsOfService: undefined;
     ContactUs: undefined;
@@ -29,6 +30,12 @@ export type RootStackParamList = {
     RiderDocuments: undefined;
     RiderOrderHistory: undefined;
     RefundHistory: undefined;
+    MapAddressPicker: {
+        targetKey: string;
+        title?: string;
+        initialCoordinate?: { latitude: number; longitude: number } | null;
+        initialAddress?: string;
+    };
 };
 
 export type MainTabParamList = {

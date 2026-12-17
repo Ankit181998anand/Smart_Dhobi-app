@@ -7,6 +7,7 @@ import { AppToast } from './src/components/AppToast';
 import store, { persistor } from './src/redux/store';
 import AppUpdateModal from './src/components/AppUpdateModal';
 import { setupFCMListeners, getAndRegisterFCMToken } from './src/services/fcmService';
+import { socketService } from './src/services/socketService';
 
 if (!__DEV__) {
   console.log = () => {};
@@ -23,6 +24,7 @@ const App = () => {
   useEffect(() => {
     const cleanupListeners = setupFCMListeners();
     getAndRegisterFCMToken();
+    socketService.initAuthWatcher();
     return () => {
       cleanupListeners?.();
     };

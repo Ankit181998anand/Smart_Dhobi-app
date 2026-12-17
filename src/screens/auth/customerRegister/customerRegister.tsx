@@ -28,6 +28,7 @@ import { showToastError, showValidationToast } from '../../../utils/toast';
 import Header from "../../../components/Header";
 import InputField from "../../../components/InputField";
 import GradientButton from "../../../components/GradientButton";
+import { useUIStore } from "../../../store/useUIStore";
 import styles from "./styles";
 
 type CustomerRegisterScreenProps = {
@@ -38,6 +39,21 @@ const AutoFetchLocation = ({ onMount, setFieldValue }: { onMount: (setFieldValue
     useEffect(() => {
         onMount(setFieldValue);
     }, [onMount, setFieldValue]);
+    return null;
+};
+
+const CustomerMapPickerObserver = ({ setFieldValue }: { setFieldValue: any }) => {
+    const mapPickerResult = useUIStore((state) => state.mapPickerResult);
+    const clearMapPickerResult = useUIStore((state) => state.clearMapPickerResult);
+
+    useEffect(() => {
+        if (mapPickerResult?.targetKey === 'customer_register') {
+            setFieldValue('address', mapPickerResult.address);
+            setFieldValue('coordinates', [mapPickerResult.longitude, mapPickerResult.latitude]);
+            clearMapPickerResult();
+        }
+    }, [mapPickerResult, clearMapPickerResult, setFieldValue]);
+
     return null;
 };
 
@@ -157,6 +173,7 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                         {({ handleSubmit, values, errors, touched, setFieldValue, handleBlur, validateForm, setTouched }) => (
                             <View style={styles.inputContainer}>
                                 <AutoFetchLocation setFieldValue={setFieldValue} onMount={handleFindAddress} />
+                                <CustomerMapPickerObserver setFieldValue={setFieldValue} />
                                 <InputField
                                     label="Full Name"
                                     placeholder="Enter your full name"
@@ -215,6 +232,25 @@ const CustomerRegisterScreen = ({ navigation }: CustomerRegisterScreenProps) => 
                                     error={errors.address}
                                     touched={touched.address}
                                 />
+
+                                <TouchableOpacity
+                                    onPress={() =>
+                                        navigation.navigate('MapAddressPicker', {
+                                            targetKey: 'customer_register',
+                                            title: 'Pick Your Location',
+                                            initialCoordinate:
+                                                Array.isArray(values.coordinates) && values.coordinates.length === 2
+                                                    ? { latitude: values.coordinates[1], longitude: values.coordinates[0] }
+                                                    : null,
+                                            initialAddress: values.address,
+                                        })
+                                    }
+                                    style={{ alignSelf: 'flex-end', marginTop: -6, marginBottom: 10, paddingVertical: 4 }}
+                                >
+                                    <Text style={{ fontSize: 12, color: COLORS.PRIMARY, fontWeight: '600' }}>
+                                        Pick Location on Map
+                                    </Text>
+                                </TouchableOpacity>
 
                                 <InputField
                                     label="Password"

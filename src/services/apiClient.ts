@@ -120,6 +120,10 @@ apiClient.interceptors.response.use(
         const currentToken = state.auth.token;
         try {
           const { removeFCMListeners, clearFCMToken } = require('./fcmService');
+          const { socketService } = require('./socketService');
+          const { riderTrackingService } = require('./riderTrackingService');
+          riderTrackingService.stopTracking().catch(() => {});
+          socketService.disconnect();
           clearFCMToken(currentToken).catch(() => {});
           removeFCMListeners();
         } catch (fcmErr) {

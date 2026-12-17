@@ -1,5 +1,15 @@
 import apiClient from './apiClient';
-import { RiderProfile, RiderTask, RiderAnalytics, Order } from '../types';
+import {
+  RiderProfile,
+  RiderTask,
+  RiderAnalytics,
+  Order,
+  LocationSessionResponse,
+  LocationSamplePayload,
+  LocationSampleResponse,
+  IncidentReportPayload,
+  IncidentReportResponse,
+} from '../types';
 import { Platform } from 'react-native';
 
 export const riderService = {
@@ -117,6 +127,60 @@ export const riderService = {
     return response.data;
   },
 
+  startJourney: async (
+    orderId: string,
+    taskType: 'pickup' | 'delivery',
+    assignmentVersion: number
+  ): Promise<{ success: boolean; message: string; data: any }> => {
+    const response = await apiClient.patch(`/riders/order/${orderId}/trip-status`, {
+      taskType,
+      action: 'start_journey',
+      assignmentVersion,
+    });
+    return response.data;
+  },
+
+  confirmHandoff: async (
+    orderId: string,
+    taskType: 'pickup' | 'delivery',
+    assignmentVersion: number
+  ): Promise<{ success: boolean; message: string; data: any }> => {
+    const response = await apiClient.patch(`/riders/order/${orderId}/trip-status`, {
+      taskType,
+      action: 'confirm_handoff',
+      assignmentVersion,
+    });
+    return response.data;
+  },
+
+  openLocationSession: async (
+    orderId: string,
+    taskType: 'pickup' | 'delivery',
+    assignmentVersion: number
+  ): Promise<LocationSessionResponse> => {
+    const response = await apiClient.post(`/riders/order/${orderId}/location-session`, {
+      taskType,
+      assignmentVersion,
+    });
+    return response.data;
+  },
+
+  submitLocation: async (
+    orderId: string,
+    payload: LocationSamplePayload
+  ): Promise<LocationSampleResponse> => {
+    const response = await apiClient.post(`/riders/order/${orderId}/location`, payload);
+    return response.data;
+  },
+
+  reportIncident: async (
+    orderId: string,
+    payload: IncidentReportPayload
+  ): Promise<IncidentReportResponse> => {
+    const response = await apiClient.post(`/riders/order/${orderId}/incidents`, payload);
+    return response.data;
+  },
+
   uploadProofImage: async (
     orderId: string,
     taskType: 'pickup' | 'delivery',
@@ -157,9 +221,13 @@ export const riderService = {
     page?: number;
     limit?: number;
     status?: 'all' | 'completed' | 'cancelled' | string;
-    search?: string;
   }): Promise<{ success: boolean; total: number; page: number; pages: number; data: Order[] }> => {
-    const response = await apiClient.get('/riders/order-history', { params });
+    // Guide Sections 5.1 & 22.1: Never forward `search` to /riders/order-history
+    const safeParams: Record<string, any> = {};
+    if (params?.page) safeParams.page = params.page;
+    if (params?.limit) safeParams.limit = params.limit;
+    if (params?.status) safeParams.status = params.status;
+    const response = await apiClient.get('/riders/order-history', { params: safeParams });
     return response.data;
   },
 

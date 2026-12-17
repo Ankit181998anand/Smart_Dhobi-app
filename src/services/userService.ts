@@ -2,11 +2,16 @@ import { User, Order } from '../types';
 import apiClient from './apiClient';
 
 export interface UserProfileResponse {
-  user: User;
+  success?: boolean;
+  data?: User;
+  user?: User;
 }
 
 export interface UserOrdersResponse {
-  orders: Order[];
+  success?: boolean;
+  data?: Order[];
+  orders?: Order[];
+  pagination?: any;
 }
 
 export const userService = {
@@ -31,34 +36,34 @@ export const userService = {
     return response.data;
   },
 
-  deleteAccount: async (): Promise<{ message: string }> => {
-    const response = await apiClient.delete('/users/account');
-    return response.data;
-  },
-  
-  getAddresses: async (params?: { page?: number; limit?: number }): Promise<{ addresses: any[] }> => {
-    const response = await apiClient.get('/users/addresses', {
-      params: {
-        page: params?.page || 1,
-        limit: params?.limit || 10,
-        ...params,
-      },
+  deleteAccount: async (password: string): Promise<{ success?: boolean; message: string }> => {
+    const response = await apiClient.delete('/users/account', {
+      data: { password },
     });
     return response.data;
   },
 
-  addAddress: async (payload: any): Promise<{ address: any }> => {
-    const response = await apiClient.post('/users/addresses', payload);
+  requestAccountDeletionCode: async (payload: {
+    email: string;
+    mobile: string;
+  }): Promise<{ success?: boolean; message?: string; data?: any }> => {
+    const response = await apiClient.post('/users/account-deletion/request-code', {
+      email: payload.email.trim().toLowerCase(),
+      mobile: payload.mobile.trim(),
+    });
     return response.data;
   },
 
-  updateAddress: async (id: string, payload: any): Promise<{ address: any }> => {
-    const response = await apiClient.patch(`/users/addresses/${id}`, payload);
-    return response.data;
-  },
-
-  deleteAddress: async (id: string): Promise<{ message: string }> => {
-    const response = await apiClient.delete(`/users/addresses/${id}`);
+  confirmAccountDeletion: async (payload: {
+    email: string;
+    mobile: string;
+    code: string;
+  }): Promise<{ success?: boolean; message?: string; data?: any }> => {
+    const response = await apiClient.post('/users/account-deletion/confirm', {
+      email: payload.email.trim().toLowerCase(),
+      mobile: payload.mobile.trim(),
+      code: payload.code.trim(),
+    });
     return response.data;
   },
 };

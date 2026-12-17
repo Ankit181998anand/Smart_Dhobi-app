@@ -21,3 +21,6 @@ export * from './privacyPolicy';
 
 export { default as TermsOfServiceScreen } from './termsOfService';
 export * from './termsOfService';
+
+export { default as DeleteAccountScreen } from './deleteAccount';
+export * from './deleteAccount';

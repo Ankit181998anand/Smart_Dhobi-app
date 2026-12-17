@@ -6,6 +6,8 @@ buildscript {
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
         kotlinVersion = "2.1.20"
+        googlePlayServicesLocationVersion = "21.3.0"
+        playServicesLocationVersion = "21.3.0"
     }
     repositories {
         google()
@@ -29,6 +31,7 @@ allprojects {
         resolutionStrategy {
             force 'androidx.core:core:1.15.0'
             force 'androidx.core:core-ktx:1.15.0'
+            force 'com.google.android.gms:play-services-location:21.3.0'
         }
     }
 }

@@ -23,6 +23,7 @@ import { RootState } from '../../../../redux/store';
 import { SvgXml } from 'react-native-svg';
 import { SVG_ICON } from '../../../../assets/Svg/svgIcon';
 import Header from '../../../../components/Header';
+import ConfirmationModal from '../../../../components/ConfirmationModal';
 
 import styles from './styles';
 
@@ -50,6 +51,8 @@ const ManageServicesScreen = () => {
     const [price, setPrice] = useState('');
     const [showCatDropdown, setShowCatDropdown] = useState<boolean>(false);
     const [showSubcatDropdown, setShowSubcatDropdown] = useState<boolean>(false);
+    const [deleteServiceId, setDeleteServiceId] = useState<string | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const fetchServices = useCallback(async () => {
         try {
@@ -153,26 +156,22 @@ const ManageServicesScreen = () => {
     };
 
     const handleDelete = (serviceId: string) => {
-        Alert.alert(
-            "Delete Service",
-            "Are you sure you want to remove this service?",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Delete",
-                    style: "destructive",
-                    onPress: async () => {
-                        try {
-                            const providerId = user?.mainUserId || user?._id || '';
-                            await providerService.deleteService(providerId, serviceId);
-                            fetchServices();
-                        } catch (error) {
-                            Alert.alert("Error", "Failed to delete service");
-                        }
-                    }
-                }
-            ]
-        );
+        setDeleteServiceId(serviceId);
+    };
+
+    const executeDeleteService = async () => {
+        if (!deleteServiceId) return;
+        try {
+            setIsDeleting(true);
+            const providerId = user?.mainUserId || user?._id || '';
+            await providerService.deleteService(providerId, deleteServiceId);
+            setDeleteServiceId(null);
+            fetchServices();
+        } catch (error) {
+            Alert.alert("Error", "Failed to delete service");
+        } finally {
+            setIsDeleting(false);
+        }
     };
 
     const openEdit = (service: any) => {
@@ -469,6 +468,20 @@ const ManageServicesScreen = () => {
                     </View>
                 </TouchableWithoutFeedback>
             </Modal>
+
+            <ConfirmationModal
+                visible={!!deleteServiceId}
+                title="Delete Service"
+                message="Are you sure you want to remove this service from your catalog?"
+                confirmText="Delete"
+                cancelText="Cancel"
+                variant="danger"
+                loading={isDeleting}
+                onConfirm={executeDeleteService}
+                onCancel={() => {
+                    if (!isDeleting) setDeleteServiceId(null);
+                }}
+            />
         </SafeAreaView>
     );
 };

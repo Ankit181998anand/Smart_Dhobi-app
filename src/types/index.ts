@@ -58,6 +58,133 @@ export interface OrderItem {
   quantity: number;
 }
 
+export interface RiderLegAssignment {
+  riderId: string | {
+    _id: string;
+    name?: string;
+    mobile?: string;
+    vehicleType?: string;
+    vehicleNumber?: string;
+  } | null;
+  status:
+    | 'unassigned'
+    | 'assigned'
+    | 'arrived'
+    | 'picked_up'
+    | 'dropped_at_dhobi'
+    | 'picked_up_from_dhobi'
+    | 'delivered'
+    | string;
+  response: 'pending' | 'accepted' | 'declined' | string;
+  assignmentVersion: number;
+  assignedAt?: string | null;
+  respondedAt?: string | null;
+  journeyStartedAt?: string | null;
+  arrivedAt?: string | null;
+  pickedUpAt?: string | null;
+  droppedAt?: string | null;
+  deliveredAt?: string | null;
+  handoffRequired?: boolean;
+  handoffConfirmedAt?: string | null;
+}
+
+export interface RiderLeg {
+  taskType: 'pickup' | 'delivery';
+  from: string;
+  fromLocation?: {
+    type: 'Point' | string;
+    coordinates: number[];
+  };
+  to: string;
+  toLocation?: {
+    type: 'Point' | string;
+    coordinates: number[];
+  };
+  status: string;
+  response: string;
+}
+
+export interface OrderIncident {
+  _id?: string;
+  incidentId?: string;
+  taskType: 'pickup' | 'delivery';
+  assignmentVersion?: number;
+  status: 'open' | 'resolved' | string;
+  reason?: string;
+  remarks?: string;
+  reportedAt?: string;
+  resolvedAt?: string | null;
+  reportedBy?: string;
+  clientRequestId?: string;
+}
+
+export interface TrackingLocationPoint {
+  latitude: number;
+  longitude: number;
+  accuracyM?: number;
+}
+
+export interface TrackingSnapshot {
+  taskType: 'pickup' | 'delivery';
+  assignmentVersion: number;
+  available: boolean;
+  stale: boolean;
+  location: TrackingLocationPoint | null;
+  recordedAt: string | null;
+  serverReceivedAt: string | null;
+  distanceMeters: number | null;
+  distanceType: 'straight_line' | string;
+  etaSeconds: number | null;
+  journeyStartedAt: string | null;
+}
+
+export interface LocationSessionResponse {
+  success: boolean;
+  data: {
+    leaseId: string;
+    assignmentVersion: number;
+    expiresAt: string;
+  };
+}
+
+export interface LocationSamplePayload {
+  taskType: 'pickup' | 'delivery';
+  assignmentVersion: number;
+  leaseId: string;
+  sequence: number;
+  latitude: number;
+  longitude: number;
+  accuracyM: number;
+  recordedAt: string;
+}
+
+export interface LocationSampleResponse {
+  success: boolean;
+  data: {
+    accepted: boolean;
+    sequence: number;
+    recordedAt?: string;
+    serverReceivedAt?: string;
+  };
+}
+
+export interface IncidentReportPayload {
+  taskType: 'pickup' | 'delivery';
+  assignmentVersion: number;
+  reason: string;
+  clientRequestId: string;
+}
+
+export interface IncidentReportResponse {
+  success: boolean;
+  data: {
+    incidentId: string;
+    status: 'open' | string;
+    taskType: 'pickup' | 'delivery';
+    reportedAt: string;
+  };
+}
+
 export interface Order {
   _id: string;
   orderId: string;
@@ -80,6 +207,8 @@ export interface Order {
   amount?: number | string;
   customerAmount?: number | string;
   dhobiAmount?: number | string;
+  commissionAmount?: number | string;
+  commissionRate?: number;
   totalAmount?: number | string;
   totalPrice?: number | string;
   status: string;
@@ -100,8 +229,14 @@ export interface Order {
   createdAt: string;
   updatedAt: string;
   razorpayOrderId?: string;
-  pickupRider?: any;
-  deliveryRider?: any;
+  razorpayPaymentId?: string;
+  paidAt?: string;
+  pickupRider?: RiderLegAssignment;
+  deliveryRider?: RiderLegAssignment;
+  riderLegs?: RiderLeg[];
+  incidents?: OrderIncident[];
+  openIncidentCount?: number;
+  assignmentHistory?: any[];
   proofImages?: {
     pickup?: string[];
     delivery?: string[];
@@ -115,12 +250,14 @@ export interface Order {
     delivery?: { from: string; to: string };
   };
   cancelledBy?: 'customer' | 'dhobi' | 'admin' | string;
+  cancellationReason?: string;
   cancellationRequest?: {
     status: 'pending' | 'approved' | 'rejected' | string;
     reason?: string;
     requestedAt?: string;
     requestedBy?: string;
     reviewedAt?: string;
+    reviewedBy?: string;
     reviewRemarks?: string;
   };
   paymentMethod?: 'online' | 'cod' | 'cash' | string;
@@ -131,7 +268,7 @@ export interface Order {
   };
   cashCollectedAt?: string;
   cashCollectedBy?: string;
-  refundStatus?: 'requested' | 'processing' | 'completed' | 'rejected' | 'failed' | string;
+  refundStatus?: 'requested' | 'pending' | 'processing' | 'partially_refunded' | 'completed' | 'rejected' | 'failed' | 'disputed' | string;
   refundRequest?: RefundItem;
 }
 
@@ -236,7 +373,7 @@ export interface RiderProfile {
     type?: string;
     coordinates: number[];
   };
-  vehicleType?: 'bike' | 'scooter' | 'ev' | 'other' | string;
+  vehicleType?: 'bike' | 'scooter' | 'bicycle' | 'van' | 'car' | 'ev' | 'other' | string;
   vehicleNumber?: string;
   licenseNumber?: string;
   rating?: number;

@@ -147,8 +147,34 @@ export const styles = StyleSheet.create({
     logoutContainer: {
         paddingHorizontal: 20,
         backgroundColor: COLORS.WHITE,
-        paddingTop: 6,
-        paddingBottom: 4,
+        paddingTop: 8,
+        paddingBottom: 6,
+    },
+    bottomActionsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    bottomActionFlex: {
+        flex: 1,
+    },
+    deleteAccountBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 13,
+        paddingHorizontal: 10,
+        borderRadius: 14,
+        backgroundColor: COLORS.RED_50,
+        borderWidth: 1,
+        borderColor: COLORS.RED_200,
+    },
+    deleteAccountBtnText: {
+        color: COLORS.RED_600,
+        fontSize: 14,
+        fontFamily: FONT_FAMILY_EXTRABOLD,
+        marginLeft: 6,
     },
     logoutBtn: {
         borderRadius: 14,
@@ -164,13 +190,14 @@ export const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 14,
+        paddingHorizontal: 10,
         borderRadius: 14,
     },
     logoutBtnText: {
         color: COLORS.WHITE,
-        fontSize: 16,
+        fontSize: 15,
         fontFamily: FONT_FAMILY_EXTRABOLD,
-        marginLeft: 8,
+        marginLeft: 6,
     },
 });
 

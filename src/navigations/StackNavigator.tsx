@@ -26,6 +26,7 @@ import {
   EditProfileScreen,
   AddressListScreen,
   ChangePasswordScreen,
+  DeleteAccountScreen,
   PrivacyPolicyScreen,
   TermsOfServiceScreen,
   ContactUsScreen,
@@ -36,6 +37,7 @@ import {
   RiderOrderHistoryScreen,
 } from '../screens/core/rider';
 import NotificationScreen from '../screens/core/notification';
+import MapAddressPickerScreen from '../screens/core/location/MapAddressPickerScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -60,6 +62,7 @@ const StackNavigator = () => {
       <Stack.Screen name="EditProfile" component={EditProfileScreen} />
       <Stack.Screen name="AddressList" component={AddressListScreen} />
       <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
+      <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
       <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
       <Stack.Screen name="TermsOfService" component={TermsOfServiceScreen} />
       <Stack.Screen name="ContactUs" component={ContactUsScreen} />
@@ -68,6 +71,7 @@ const StackNavigator = () => {
       <Stack.Screen name="RiderDocuments" component={RiderDocumentsScreen} />
       <Stack.Screen name="RiderOrderHistory" component={RiderOrderHistoryScreen} />
       <Stack.Screen name="RefundHistory" component={RefundHistoryScreen} />
+      <Stack.Screen name="MapAddressPicker" component={MapAddressPickerScreen} />
     </Stack.Navigator>
   );
 };

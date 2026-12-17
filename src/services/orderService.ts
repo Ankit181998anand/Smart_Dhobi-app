@@ -1,4 +1,4 @@
-import { Order, RefundHistoryResponse } from '../types';
+import { Order, RefundHistoryResponse, TrackingSnapshot } from '../types';
 import apiClient from './apiClient';
 
 export interface OrderResponse {
@@ -27,6 +27,13 @@ export interface PaymentInitiateResponse {
     key: string;
     amount: number;
     currency: string;
+    order?: {
+      _id: string;
+      orderId: string;
+      customerName?: string;
+      customerEmail?: string;
+      customerContact?: string;
+    };
   };
 }
 
@@ -40,7 +47,7 @@ export interface CreateOrderPayload {
     _id?: string;
   }[];
   pickupAddress: string;
-  deliveryAddress: string;
+  deliveryAddress?: string;
   pickupTime: string;
   deliveryTime: string;
   amount: number;
@@ -50,25 +57,6 @@ export interface CreateOrderPayload {
     type: 'Point' | string;
     coordinates: number[];
   };
-  deliveryLocation?: {
-    type: 'Point' | string;
-    coordinates: number[];
-  };
-  userId?: string;
-  customerId?: string;
-  dhobiId?: string;
-  items?: any[];
-  pickupDate?: string;
-  pickupSlot?: string;
-  deliveryDate?: string;
-  deliverySlot?: string;
-  totalAmount?: number;
-  totalPrice?: number;
-  subtotal?: number;
-  paymentType?: string;
-  isPartialPayment?: boolean;
-  status?: string;
-  paymentStatus?: string;
   [key: string]: any;
 }
 
@@ -169,8 +157,27 @@ export const orderService = {
     return response.data;
   },
 
-  getPaymentStatus: async (orderId: string): Promise<any> => {
-    const response = await apiClient.post(`/orders/payment-status/${orderId}`);
+  getPaymentStatus: async (orderId: string): Promise<{
+    success: boolean;
+    data: {
+      orderId: string;
+      amount: number;
+      orderStatus: string;
+      paymentStatus: string;
+      paidAt: string | null;
+    };
+  }> => {
+    const response = await apiClient.get(`/orders/payment-status/${orderId}`);
+    return response.data;
+  },
+
+  getTracking: async (
+    orderId: string,
+    taskType: 'pickup' | 'delivery'
+  ): Promise<{ success: boolean; data: TrackingSnapshot }> => {
+    const response = await apiClient.get(`/orders/${orderId}/tracking`, {
+      params: { taskType },
+    });
     return response.data;
   },
 

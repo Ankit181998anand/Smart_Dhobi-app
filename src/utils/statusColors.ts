@@ -111,6 +111,7 @@ export const RIDER_RESPONSE_COLORS: Record<string, StatusColorPair> = {
 /** Payment states. Keep failed distinct from pending and successful payments. */
 export const PAYMENT_STATUS_COLORS: Record<string, StatusColorPair> = {
   pending: PENDING_STATUS_COLOR,
+  cash_collected: INFO_STATUS_COLOR,
   paid: SUCCESS_STATUS_COLOR,
   completed: COMPLETED_STATUS_COLOR,
   failed: ERROR_STATUS_COLOR,

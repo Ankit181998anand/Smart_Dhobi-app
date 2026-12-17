@@ -11,8 +11,9 @@ import {
     ActivityIndicator,
     TouchableWithoutFeedback,
     Platform,
+    Keyboard,
 } from 'react-native';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { useNavigation, useRoute, RouteProp, useIsFocused } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../../navigations/types';
 import COLORS, { FONT_FAMILY_SEMIBOLD } from '../../../../utils/constant';
@@ -25,6 +26,8 @@ import { showToastError, showToastSuccess, showValidationToast } from '../../../
 import { addressService } from '../../../../services/addressService';
 import { SavedAddress } from '../../../../types';
 import { requestAndFetchLocation, getDetailedAddressFromCoordinates } from '../../../../utils/locationHelper';
+import ConfirmationModal from '../../../../components/ConfirmationModal';
+import { useUIStore } from '../../../../store/useUIStore';
 import { useSelector } from 'react-redux';
 import { RootState } from '../../../../redux/store';
 
@@ -43,16 +46,22 @@ import styles from './styles';
 const AddressListScreen = () => {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const route = useRoute<AddressListRouteProp>();
+    const isFocused = useIsFocused();
     const insets = useSafeAreaInsets();
     const { user } = useSelector((state: RootState) => state.auth);
+    const mapPickerResult = useUIStore((state) => state.mapPickerResult);
+    const clearMapPickerResult = useUIStore((state) => state.clearMapPickerResult);
 
     const fromCheckout = route.params?.fromCheckout;
 
     const [addresses, setAddresses] = useState<SavedAddress[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
+    const [showMapPicker, setShowMapPicker] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isFetchingLocation, setIsFetchingLocation] = useState(false);
+    const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const [label, setLabel] = useState<'home' | 'work' | 'other' | string>('home');
     const [fullAddress, setFullAddress] = useState('');
@@ -78,6 +87,20 @@ const AddressListScreen = () => {
     useEffect(() => {
         fetchAddresses();
     }, [fetchAddresses]);
+
+    useEffect(() => {
+        if (isFocused) {
+            setShowMapPicker(false);
+        }
+    }, [isFocused]);
+
+    useEffect(() => {
+        if (mapPickerResult?.targetKey === 'address_list') {
+            setCoords([mapPickerResult.longitude, mapPickerResult.latitude]);
+            setFullAddress(cleanAddressText(mapPickerResult.address));
+            clearMapPickerResult();
+        }
+    }, [mapPickerResult, clearMapPickerResult]);
 
     const handleDetectLocationForAddress = async () => {
         try {
@@ -116,12 +139,13 @@ const AddressListScreen = () => {
         }
 
         let finalCoords = coords;
-        if (!finalCoords) {
+        if (!finalCoords || finalCoords.length !== 2 || !Number.isFinite(finalCoords[0]) || !Number.isFinite(finalCoords[1])) {
             const userCoords = user?.location?.coordinates;
-            if (userCoords && Array.isArray(userCoords) && userCoords.length === 2) {
+            if (userCoords && Array.isArray(userCoords) && userCoords.length === 2 && Number.isFinite(userCoords[0]) && Number.isFinite(userCoords[1])) {
                 finalCoords = [userCoords[0], userCoords[1]];
             } else {
-                finalCoords = [75.8577, 22.7196];
+                showValidationToast("Location Required", "Please pick a location on the map or tap Use Current GPS.");
+                return;
             }
         }
 
@@ -133,6 +157,7 @@ const AddressListScreen = () => {
                 contactName: contactName.trim() || user?.name || '',
                 contactMobile: contactMobile.trim() || user?.mobile || '',
                 location: {
+                    type: 'Point',
                     coordinates: finalCoords as [number, number]
                 },
                 isDefault: isDefault
@@ -168,31 +193,40 @@ const AddressListScreen = () => {
     };
 
     const handleDelete = (id: string) => {
-        Alert.alert("Delete Address", "Are you sure you want to remove this address?", [
-            { text: "Cancel", style: "cancel" },
-            {
-                text: "Delete",
-                style: "destructive",
-                onPress: async () => {
-                    try {
-                        await addressService.delete(id);
-                        showToastSuccess("Deleted", "Address removed successfully");
-                        fetchAddresses();
-                    } catch (error) {
-                        showToastError("Error", "Failed to delete address");
-                    }
-                }
-            }
-        ]);
+        setDeleteTargetId(id);
+    };
+
+    const executeDeleteAddress = async () => {
+        if (!deleteTargetId) return;
+        try {
+            setIsDeleting(true);
+            await addressService.delete(deleteTargetId);
+            setDeleteTargetId(null);
+            showToastSuccess("Deleted", "Address removed successfully");
+            fetchAddresses();
+        } catch (error) {
+            showToastError("Error", "Failed to delete address");
+        } finally {
+            setIsDeleting(false);
+        }
     };
 
     const openEditModal = (item: SavedAddress) => {
+        const rawCoords = item.location?.coordinates;
+        const validCoords =
+            Array.isArray(rawCoords) &&
+            rawCoords.length === 2 &&
+            Number.isFinite(rawCoords[0]) &&
+            Number.isFinite(rawCoords[1]) &&
+            (Math.abs(rawCoords[0]) > 0.0001 || Math.abs(rawCoords[1]) > 0.0001)
+                ? ([rawCoords[0], rawCoords[1]] as [number, number])
+                : null;
         setEditingId(item._id);
         setLabel(item.label || 'home');
         setFullAddress(cleanAddressText(item.fullAddress || ''));
         setContactName(item.contactName || user?.name || '');
         setContactMobile(item.contactMobile || user?.mobile || '');
-        setCoords(item.location?.coordinates || null);
+        setCoords(validCoords);
         setIsDefault(item.isDefault || false);
         setShowModal(true);
     };
@@ -315,7 +349,7 @@ const AddressListScreen = () => {
             </TouchableOpacity>
 
             <Modal
-                visible={showModal}
+                visible={showModal && !showMapPicker}
                 transparent
                 animationType="slide"
                 onRequestClose={() => setShowModal(false)}
@@ -348,11 +382,32 @@ const AddressListScreen = () => {
 
                                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
                                     <Text style={styles.labelTitle}>Full Address *</Text>
-                                    <TouchableOpacity onPress={handleDetectLocationForAddress} disabled={isFetchingLocation}>
-                                        <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.PURPLE_600 }}>
-                                            {isFetchingLocation ? 'Detecting...' : 'Use Current GPS'}
-                                        </Text>
-                                    </TouchableOpacity>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                                        <TouchableOpacity
+                                            onPress={() => {
+                                                Keyboard.dismiss();
+                                                setShowMapPicker(true);
+                                                navigation.navigate('MapAddressPicker', {
+                                                    targetKey: 'address_list',
+                                                    title: 'Pick Address Location',
+                                                    initialCoordinate:
+                                                        coords && coords.length === 2
+                                                            ? { latitude: coords[1], longitude: coords[0] }
+                                                            : null,
+                                                    initialAddress: fullAddress,
+                                                });
+                                            }}
+                                        >
+                                            <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.INDIGO_600 }}>
+                                                Pick on Map
+                                            </Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity onPress={handleDetectLocationForAddress} disabled={isFetchingLocation}>
+                                            <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.PURPLE_600 }}>
+                                                {isFetchingLocation ? 'Detecting...' : 'Use Current GPS'}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
                                 </View>
 
                                 <InputField
@@ -362,7 +417,7 @@ const AddressListScreen = () => {
                                     onChangeText={(text) => setFullAddress(text.replace(/^\s+/, ''))}
                                     multiline
                                     numberOfLines={3}
-                                    maxLength={150}
+                                    maxLength={300}
                                 />
 
                                 <InputField
@@ -414,6 +469,20 @@ const AddressListScreen = () => {
                     </View>
                 </TouchableWithoutFeedback>
             </Modal>
+
+            <ConfirmationModal
+                visible={!!deleteTargetId}
+                title="Delete Address"
+                message="Are you sure you want to remove this saved address?"
+                confirmText="Delete"
+                cancelText="Cancel"
+                variant="danger"
+                loading={isDeleting}
+                onConfirm={executeDeleteAddress}
+                onCancel={() => {
+                    if (!isDeleting) setDeleteTargetId(null);
+                }}
+            />
         </SafeAreaView>
     );
 };

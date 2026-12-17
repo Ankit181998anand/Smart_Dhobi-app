@@ -7,9 +7,7 @@ import {
     View,
     ActivityIndicator,
     Platform,
-    TextInput,
     RefreshControl,
-    
 } from 'react-native';
 import styles from './styles';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +20,6 @@ import { Order } from '../../../../types';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../../navigations/types';
 import moment from 'moment';
-import { getOrderTotalAmount, enrichOrdersListWithPrices } from '../../../../utils/priceHelper';
 import { getOrderStatusColor } from '../../../../utils/statusColors';
 
 type RiderOrderHistoryScreenProps = NativeStackScreenProps<RootStackParamList, 'RiderOrderHistory'>;
@@ -39,7 +36,6 @@ const RiderOrderHistoryScreen: React.FC<RiderOrderHistoryScreenProps> = ({ navig
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
   const [page, setPage] = useState(1);
@@ -54,21 +50,20 @@ const RiderOrderHistoryScreen: React.FC<RiderOrderHistoryScreenProps> = ({ navig
         setLoadingMore(true);
       }
 
+      // Guide Sections 5.1 & 22.1: Do not pass `search` to /riders/order-history
       const params = {
         page: pageNum,
         limit: 10,
         status: statusFilter,
-        search: searchQuery.trim(),
       };
 
       const res = await riderService.getOrderHistory(params);
       const list = res.data || [];
-      const enrichedList = await enrichOrdersListWithPrices(list, 'rider');
 
       if (pageNum === 1 || isRefresh) {
-        setOrders(enrichedList);
+        setOrders(list);
       } else {
-        setOrders(prev => [...prev, ...enrichedList]);
+        setOrders(prev => [...prev, ...list]);
       }
 
       setTotalCount(res.total || list.length);
@@ -80,7 +75,7 @@ const RiderOrderHistoryScreen: React.FC<RiderOrderHistoryScreenProps> = ({ navig
       setRefreshing(false);
       setLoadingMore(false);
     }
-  }, [searchQuery, statusFilter]);
+  }, [statusFilter]);
 
   useEffect(() => {
     fetchHistory(1, true);
@@ -151,7 +146,9 @@ const RiderOrderHistoryScreen: React.FC<RiderOrderHistoryScreenProps> = ({ navig
         </View>
 
         <View style={styles.cardFooter}>
-          <Text style={styles.amountLabel}>Total Amount: <Text style={styles.amountVal}>₹{getOrderTotalAmount(item, 'rider')}</Text></Text>
+          <Text style={styles.amountLabel}>
+            {item.paymentMethod ? `Payment: ${String(item.paymentMethod).toUpperCase()}` : 'Trip Record'}
+          </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Text style={{ fontSize: 12, fontFamily: FONT_FAMILY_SEMIBOLD, color: COLORS.PURPLE_600 }}>View Details</Text>
             <SvgXml xml={SVG_ICON.arrow_Right(COLORS.PURPLE_600)} width={14} height={14} style={{ marginLeft: 2 }} />
@@ -166,22 +163,6 @@ const RiderOrderHistoryScreen: React.FC<RiderOrderHistoryScreenProps> = ({ navig
       <Header title="Order History" subtitle={`Total: ${totalCount} orders`} isLeftIcon onLeftPress={() => navigation.goBack()} />
 
       <View style={styles.filterSection}>
-        <View style={styles.searchBar}>
-          <SvgXml xml={SVG_ICON.Search_Icon(COLORS.GRAY_400)} width={18} height={18} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search by order ID or name..."
-            placeholderTextColor={COLORS.GRAY_400}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <SvgXml xml={SVG_ICON.Cancel_Icon(COLORS.GRAY_500)} width={16} height={16} />
-            </TouchableOpacity>
-          )}
-        </View>
-
         <View style={styles.statusChipsRow}>
           {STATUS_FILTERS.map(sf => {
             const isSel = statusFilter === sf.id;

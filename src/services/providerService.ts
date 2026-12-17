@@ -43,8 +43,8 @@ export const providerService = {
     return response.data;
   },
 
-  getAll: async (params?: { lat?: number; lon?: number; maxDistance?: number; page?: number; limit?: number }): Promise<ProviderListResponse> => {
-    const response = await apiClient.get('/providers/', {
+  getAll: async (params?: { lat?: number; lng?: number; radius?: number; search?: string; page?: number; limit?: number }): Promise<ProviderListResponse> => {
+    const response = await apiClient.get('/providers', {
       params: {
         page: params?.page || 1,
         limit: params?.limit || 10,

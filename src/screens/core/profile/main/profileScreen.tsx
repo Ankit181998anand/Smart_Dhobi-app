@@ -4,7 +4,6 @@ import {
     Text,
     ScrollView,
     TouchableOpacity,
-    Alert,
     StatusBar,
     ActivityIndicator,
     Platform,
@@ -27,7 +26,11 @@ import { riderService } from '../../../../services/riderService';
 import NoConnectionView from '../../../../components/NoConnectionView';
 import useNetworkStatus from '../../../../hooks/useNetworkStatus';
 import { clearFCMToken } from '../../../../services/fcmService';
+import { socketService } from '../../../../services/socketService';
+import { riderTrackingService } from '../../../../services/riderTrackingService';
+import apiClient from '../../../../services/apiClient';
 import { showToastSuccess } from '../../../../utils/toast';
+import ConfirmationModal from '../../../../components/ConfirmationModal';
 import styles from './styles';
 
 const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
@@ -40,6 +43,7 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
     const [profileData, setProfileData] = useState<any>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [hasError, setHasError] = useState(false);
+    const [logoutModalVisible, setLogoutModalVisible] = useState(false);
 
     const fetchProfile = useCallback(async () => {
         try {
@@ -56,9 +60,10 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
                 setProfileData(providerData);
             } else {
                 const response = await userService.getProfile();
-                setProfileData(response.user);
-                if (response.user) {
-                    dispatch(updateUser(response.user));
+                const resolvedUser = response.data || response.user;
+                setProfileData(resolvedUser);
+                if (resolvedUser) {
+                    dispatch(updateUser(resolvedUser));
                 }
             }
         } catch (error) {
@@ -77,37 +82,36 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
         }
     }, [isFocused, fetchProfile]);
 
-    const handleLogout = () => {
-        Alert.alert(
-            "Logout",
-            "Are you sure you want to logout?",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Logout",
-                    style: "destructive",
-                    onPress: () => {
-                        const currentAuthToken = token;
-                        // Run token cleanup in background so user doesn't wait
-                        clearFCMToken(currentAuthToken || undefined).catch((fcmErr) => {
-                            console.error("Error clearing FCM token on logout:", fcmErr);
-                        });
+    const executeLogout = () => {
+        setLogoutModalVisible(false);
+        const currentAuthToken = token;
+        // Stop active GPS session, socket, and clear FCM token best effort (Guide Section 4.1)
+        riderTrackingService.stopTracking().catch(() => {});
+        socketService.disconnect();
+        if (currentAuthToken) {
+            apiClient.post('/auth/logout', {}, {
+                headers: { Authorization: `Bearer ${currentAuthToken}` },
+            }).catch(() => {});
+        }
+        clearFCMToken(currentAuthToken || undefined).catch((fcmErr) => {
+            console.error("Error clearing FCM token on logout:", fcmErr);
+        });
 
-                        dispatch(logout());
-                        showToastSuccess(
-                            "Logged Out",
-                            "You have been logged out successfully."
-                        );
-                        navigation.dispatch(
-                            CommonActions.reset({
-                                index: 0,
-                                routes: [{ name: 'ChooseRole' }],
-                            })
-                        );
-                    }
-                }
-            ]
+        dispatch(logout());
+        showToastSuccess(
+            "Logged Out",
+            "You have been logged out successfully."
         );
+        navigation.dispatch(
+            CommonActions.reset({
+                index: 0,
+                routes: [{ name: 'ChooseRole' }],
+            })
+        );
+    };
+
+    const handleLogout = () => {
+        setLogoutModalVisible(true);
     };
 
     interface ProfileItemProps {
@@ -298,22 +302,44 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation, route }) => {
             </ScrollView>
 
             <View style={[styles.logoutContainer]}>
-                <TouchableOpacity
-                    style={styles.logoutBtn}
-                    onPress={handleLogout}
-                    activeOpacity={0.85}
-                >
-                    <LinearGradient
-                        colors={[COLORS.PURPLE_600, COLORS.PINK_600]}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 0 }}
-                        style={styles.logoutGradient}
+                <View style={styles.bottomActionsRow}>
+                    <TouchableOpacity
+                        style={styles.deleteAccountBtn}
+                        onPress={() => (navigation as any).navigate('DeleteAccount')}
+                        activeOpacity={0.85}
                     >
-                        <SvgXml xml={SVG_ICON.Check_Circle(COLORS.WHITE)} width={18} height={18} />
-                        <Text style={styles.logoutBtnText}>Logout</Text>
-                    </LinearGradient>
-                </TouchableOpacity>
+                        <SvgXml xml={SVG_ICON.Trash_Icon(COLORS.RED_600)} width={17} height={17} />
+                        <Text style={styles.deleteAccountBtnText} numberOfLines={1}>Delete Account</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[styles.logoutBtn, styles.bottomActionFlex]}
+                        onPress={handleLogout}
+                        activeOpacity={0.85}
+                    >
+                        <LinearGradient
+                            colors={[COLORS.PURPLE_600, COLORS.PINK_600]}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 0 }}
+                            style={styles.logoutGradient}
+                        >
+                            <SvgXml xml={SVG_ICON.Check_Circle(COLORS.WHITE)} width={17} height={17} />
+                            <Text style={styles.logoutBtnText} numberOfLines={1}>Logout</Text>
+                        </LinearGradient>
+                    </TouchableOpacity>
+                </View>
             </View>
+
+            <ConfirmationModal
+                visible={logoutModalVisible}
+                title="Logout"
+                message="Are you sure you want to logout from your account?"
+                confirmText="Logout"
+                cancelText="Cancel"
+                variant="danger"
+                onConfirm={executeLogout}
+                onCancel={() => setLogoutModalVisible(false)}
+            />
         </View>
     );
 };

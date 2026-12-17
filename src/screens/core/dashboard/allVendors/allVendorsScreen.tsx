@@ -126,12 +126,31 @@ const AllVendorsScreen = () => {
                 try {
                     const rangeKm = typeof maxDistance === 'number' ? maxDistance : 5;
                     console.log("[ALL VENDORS] Calling getNearby API: lat=", latitude, "long=", longitude, "city=", detailed.city, "range=", rangeKm);
-                    await providerService.getNearby({
+                    const nearbyRes = await providerService.getNearby({
                         lat: latitude,
                         long: longitude,
                         city: detailed.city,
                         range: rangeKm,
                     });
+                    const nearbyLocations = nearbyRes?.data?.locations;
+                    if (Array.isArray(nearbyLocations) && nearbyLocations.length > 0) {
+                        setProviders((prev) => {
+                            if (prev.length > 0) return prev;
+                            return nearbyLocations.map((loc: any) => ({
+                                _id: loc.id || loc._id,
+                                name: loc.name,
+                                email: '',
+                                mobile: '',
+                                address: loc.address,
+                                location: {
+                                    type: 'Point',
+                                    coordinates: [loc.longitude, loc.latitude],
+                                },
+                                rating: loc.rating ?? 0,
+                                services: loc.services || [],
+                            }));
+                        });
+                    }
                 } catch (nearbyErr) {
                     console.log("[ALL VENDORS] getNearby API error:", nearbyErr);
                 }
